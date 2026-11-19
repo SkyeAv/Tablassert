@@ -22,7 +22,7 @@ concurrency:
 env:
   # The QC-enabled Python-syncing jobs install this EXACT set and share one warm uv cache.
   # python-315-test overrides it because the QC native stack lacks 3.15 wheels.
-  SYNC_ARGS: --no-default-groups --group ci --extra cli --extra qc --extra log
+  SYNC_ARGS: --no-default-groups --group ci --extra cli --extra qc --extra log --extra excel
 
 jobs:
   # Release gate: a pyproject.toml push that does not change project.version (a dependency
@@ -185,7 +185,7 @@ jobs:
     needs: [release-gate]
     if: needs.release-gate.outputs.run == 'true'
     env:
-      SYNC_ARGS: --no-default-groups --group test --extra cli --extra log
+      SYNC_ARGS: --no-default-groups --group test --extra cli --extra log --extra excel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

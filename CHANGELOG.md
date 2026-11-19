@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+### Changed
+
+- **BREAKING: `fastexcel` moved from core dependencies to the optional `[excel]` extra.** `lib.excel()` preflights `extras.require("excel", required_by="Excel input")` before `pl.read_excel()` when `engine == "calamine"`, raising `MissingExtraError` with install commands instead of failing inside Polars; explicit non-calamine engines such as `openpyxl` remain usable without `[excel]`. ([#300](https://github.com/SkyeAv/Tablassert/issues/300))
+
 ## 24.0.0 - 2026-12-10
 
 ### Breaking Changes
