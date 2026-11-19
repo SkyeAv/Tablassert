@@ -2681,6 +2681,9 @@ cli = [
 excel = [
     { name = "fastexcel" },
 ]
+hf = [
+    { name = "huggingface-hub" },
+]
 log = [
     { name = "loguru" },
 ]
@@ -2741,6 +2744,7 @@ requires-dist = [
     { name = "biolink-model", specifier = ">=4.4.6" },
     { name = "cyclopts", marker = "extra == 'cli'", specifier = ">=1.0.0" },
     { name = "fastexcel", marker = "extra == 'excel'", specifier = ">=0.21.0" },
+    { name = "huggingface-hub", marker = "extra == 'hf'", specifier = ">=0.25.0" },
     { name = "linkml-runtime", specifier = ">=1.11" },
     { name = "loguru", marker = "extra == 'log'", specifier = ">=0.7.3" },
     { name = "polars", specifier = ">=2.0.0rc2" },
@@ -2753,7 +2757,7 @@ requires-dist = [
     { name = "scikit-learn", marker = "extra == 'qc'", specifier = ">=1.8.0" },
     { name = "sentence-transformers", marker = "extra == 'qc'", specifier = ">=5.3.0" },
 ]
-provides-extras = ["cli", "rt", "aria2", "qc", "log", "excel"]
+provides-extras = ["cli", "rt", "aria2", "qc", "log", "excel", "hf"]
 
 [package.metadata.requires-dev]
 ci = [
