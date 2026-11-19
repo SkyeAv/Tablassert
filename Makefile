@@ -2,7 +2,7 @@
 
 # Install Python dev dependencies, CLI/QC/log extras, and the editable Rust extension.
 setup:
-	uv sync --group dev --extra cli --extra qc --extra log --extra excel
+	uv sync --group dev --extra cli --extra qc --extra log --extra excel --extra webui
 	uv run maturin develop --manifest-path rust/Cargo.toml
 
 # Build and install the Rust extension in release mode for local performance checks.
