@@ -48,10 +48,7 @@ export function formatBuildError(parsed: BuildEvent | null, fallbackStatus?: num
   return null;
 }
 
-export async function readNdjsonLines(
-  body: ReadableStream<Uint8Array>,
-  onLine: (line: string) => void,
-): Promise<void> {
+export async function readNdjsonLines(body: ReadableStream<Uint8Array>, onLine: (line: string) => void): Promise<void> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let remainder = "";

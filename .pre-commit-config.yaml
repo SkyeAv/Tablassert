@@ -143,6 +143,13 @@ repos:
         files: ^rust/
         pass_filenames: false
         stages: [pre-push]
+      - id: webui-check
+        name: webui-check
+        entry: make webui-check
+        language: system
+        files: ^(frontend/|src/tablassert/_webui_dist/)
+        pass_filenames: false
+        stages: [pre-push]
   # Unused-Rust-dependency gate; mirrors the CI `rust` job step. Keep the rev in sync
   # with the bnjbvr/cargo-machete action pin in .github/workflows/ci.yml. The hook's
   # own types_or (cargo/cargo-lock) already scopes it to manifest changes.
