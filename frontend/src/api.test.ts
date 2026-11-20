@@ -22,11 +22,7 @@ describe("Web UI NDJSON & request handling", () => {
     ]);
     const lines: string[] = [];
     await readNdjsonLines(body, (line) => lines.push(line));
-    expect(lines).toEqual([
-      '{"event":"started","graph":"graph.yaml"}',
-      '{"event":"progress"}',
-      '{"event":"done"}',
-    ]);
+    expect(lines).toEqual(['{"event":"started","graph":"graph.yaml"}', '{"event":"progress"}', '{"event":"done"}']);
   });
 
   test("validateConfig surfaces non-2xx, invalid JSON, and network failures", async () => {

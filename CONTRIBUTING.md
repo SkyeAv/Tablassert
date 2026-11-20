@@ -54,6 +54,7 @@ The `Makefile` is intentionally small and mirrors the underlying commands:
 | `make build` | Release editable extension build |
 | `make test` | Python tests with coverage |
 | `make test-rust` | Rust tests |
+| `make webui-check` | Bun install (`--frozen-lockfile`), Biome format check & lint, SolidJS 2.0 typecheck, Vite build, bundle freshness check, and `bun test` |
 | `make lint` | Ruff lint |
 | `make fmt` | Ruff format and `cargo fmt` |
 | `make fmt-check` | Ruff format check and `cargo fmt --check` |
@@ -61,7 +62,7 @@ The `Makefile` is intentionally small and mirrors the underlying commands:
 | `make deadcode` | Vulture dead-code scan (unused functions, methods, classes, and attributes beyond what ruff and pyright catch) |
 | `make lint-sql` | Check SQLite query syntax and join structure |
 | `make lint-workflows` | Run actionlint on GitHub Actions workflows |
-| `make check` | Python, SQL, and workflow lint; format, type, and dead-code checks; Python and Rust tests; Clippy |
+| `make check` | Python, SQL, and workflow lint; format, type, and dead-code checks; Web UI frontend gate (`webui-check`); Python and Rust tests; Clippy |
 | `make patch` | Increment the release version's patch part in `pyproject.toml`, `uv.lock`, and `CITATION.cff`, and roll the `CHANGELOG.md` Unreleased section |
 | `make minor` | Same as `make patch` for the minor part (resets the patch) |
 | `make major` | Same as `make patch` for the major part (resets minor and patch) |
@@ -154,6 +155,7 @@ On every **push**, the whole-repo gates:
 - `vulture`: dead-code scan over the `[tool.vulture]` paths.
 - `deptry`: dependency-hygiene scan when `src/`, `pyproject.toml`, or `uv.lock` changes.
 - `cargo-machete`: unused-Rust-dependency scan when a Cargo manifest changes (the hook builds the tool itself on first run).
+- `webui-check`: runs `make webui-check` when `frontend/` or `src/tablassert/_webui_dist/` changes.
 
 The ruff hooks cover the **whole tree**, matching CI's `ruff check .`. They used to be scoped to `src/` and `tests/`, which meant `examples/` could only ever fail in CI.
 

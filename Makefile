@@ -1,4 +1,4 @@
-.PHONY: setup build dev test test-rust lint lint-sql lint-workflows fmt fmt-check typecheck deadcode check patch minor major clean paper paper-check paper-pdf paper-image preprint preprint-pdf
+.PHONY: setup build dev test test-rust webui-check lint lint-sql lint-workflows fmt fmt-check typecheck deadcode check patch minor major clean paper paper-check paper-pdf paper-image preprint preprint-pdf
 
 # Install Python dev dependencies, CLI/QC/log extras, and the editable Rust extension.
 setup:
@@ -16,6 +16,12 @@ dev:
 # Run the Python test suite.
 test:
 	uv run pytest
+
+# Format-check, lint, typecheck, build, verify bundle freshness, and test the SolidJS 2.0 Web UI frontend with Bun.
+webui-check:
+	cd frontend && bun install --frozen-lockfile && bun run format:check && bun run lint && bun run typecheck && bun run build && bun test
+	git diff --exit-code -- src/tablassert/_webui_dist
+	test -z "$$(git status --porcelain -- src/tablassert/_webui_dist)"
 
 # Run the Rust test suite.
 test-rust:
@@ -52,7 +58,7 @@ deadcode:
 	uv run deptry .
 
 # Run the full local quality gate.
-check: lint lint-sql lint-workflows fmt-check typecheck deadcode test test-rust
+check: lint lint-sql lint-workflows fmt-check typecheck deadcode webui-check test test-rust
 	cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 
 # Increment the release version's patch part everywhere the release workflow looks.
