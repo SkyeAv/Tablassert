@@ -2,7 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 23.0.0 - 2026-12-08
+
+### Breaking Changes
+
+- **Single `Source` discriminated union replaces repeated source unions in `models.py` and requires `kind`.** `Source` is now defined as `Annotated[Excel | Text | Parquet | IPC | NDJSON | SQL, Field(discriminator="kind")]` and used by both `Section.source` and `_section_source_label`. Configs that omit `source.kind` (which previously fell back to `Excel`) now fail validation with `union_tag_not_found`. ([#289](https://github.com/SkyeAv/Tablassert/pull/289), [#286](https://github.com/SkyeAv/Tablassert/issues/286))
+  **Migration:** add `kind: excel` to any source that omitted `kind` and relied on the implicit Excel reader. All other source kinds must also declare `kind` explicitly; configs that already declare it need no change.
 
 ### Added
 
@@ -10,11 +15,15 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- **The `rig:` graph section is now optional.** Graphs without `rig:` validate, `build-kg` emits KGX only (skipping `compile_rig`) with a build-time warning, and two optional top-level fallback fields, `infores` (defaulting to `infores:tablassert`) and `output_dir` (defaulting to the current directory), supply provenance and output paths when `rig:` is omitted, while being rejected when `rig:` is present so publication metadata remains authoritative. ([#288](https://github.com/SkyeAv/Tablassert/pull/288), [#274](https://github.com/SkyeAv/Tablassert/issues/274))
+- **The README, tutorial, and UUID/linkout docs match the optional `rig:` contract.** The remaining wording now says `rig:` is optional, covers the `output_dir` / no-`.RIG.yaml` build path, and names the top-level `infores` fallback wherever the graph infores is documented.
 - **Author metadata, the manuscript title, and paper citations use consistent publication forms.** Skye L. Goetz now appears across package, citation, documentation, license, fixture, and manuscript metadata; the manuscript title is shortened; and every personal bibliography author uses initialized given and middle names, including Goetz, S. L., Roach, J. C., and Glusman, G., preventing given-name disambiguation in author-date citations.
-- **BREAKING: Single `Source` discriminated union replaces repeated source unions in `models.py` and requires `kind`.** `Source` is now defined as `Annotated[Excel | Text | Parquet | IPC | NDJSON | SQL, Field(discriminator="kind")]` and used by both `Section.source` and `_section_source_label`. Configs that omit `source.kind` (which previously fell back to `Excel`) now fail validation with `union_tag_not_found`. ([#289](https://github.com/SkyeAv/Tablassert/pull/289), [#286](https://github.com/SkyeAv/Tablassert/issues/286))
+- **Citation metadata points to the Tablassert preprint.** `CITATION.cff` adds `doi: "10.48550/arXiv.2611.31614"` for "Tablassert: Declarative Extraction of Knowledge Graphs from Biomedical Tables". ([#312](https://github.com/SkyeAv/Tablassert/pull/312))
+- **Python runtime and LinkML dependencies are refreshed.** `uv.lock` moves cyclopts 5.5.0 to 5.5.2 and linkml-runtime 1.11.1 to 1.12.1, with transitive curies 0.14.1 to 0.15.8 and pyoxigraph replacing pystow/backports-zstd; dependency requirement ranges are unchanged. ([#279](https://github.com/SkyeAv/Tablassert/pull/279))
 
 ### Fixed
 
+- **Locked dependencies cover the published security advisories.** `filelock` moves from 4.2.11 to 4.3.3 and `serde_json` from 1.0.154 to 1.0.157, clearing the pip-audit and cargo-audit vulnerabilities without changing manifest constraints. ([#313](https://github.com/SkyeAv/Tablassert/pull/313))
 - **Release detection tolerates force-pushes.** The shared version detector fetches `github.event.before` from `origin` when a shallow checkout lacks that orphaned commit, so CI, tagging, and PyPI publishing can still compare `project.version`; an unfetchable previous commit still fails explicitly.
 
 ## 22.4.0 - 2026-11-19
@@ -31,8 +40,6 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
-- **The README, tutorial, and UUID/linkout docs match the optional `rig:` contract.** The remaining wording now says `rig:` is optional, covers the `output_dir` / no-`.RIG.yaml` build path, and names the top-level `infores` fallback wherever the graph infores is documented.
-- **The `rig:` graph section is now optional.** Graphs without `rig:` validate, `build-kg` emits KGX only (skipping `compile_rig`) with a build-time warning, and two optional top-level fallback fields, `infores` (defaulting to `infores:tablassert`) and `output_dir` (defaulting to the current directory), supply provenance and output paths when `rig:` is omitted, while being rejected when `rig:` is present so publication metadata remains authoritative. ([#288](https://github.com/SkyeAv/Tablassert/pull/288), [#274](https://github.com/SkyeAv/Tablassert/issues/274))
 - **CI runs only when a release is cut or on manual dispatch.** `.github/workflows/ci.yml` no longer triggers on pull requests; it runs on a push to main that changes `project.version` in `pyproject.toml` (the `chore(release):` commit, detected by the same `detect-pyproject-version-change` action the tag and PyPI workflows use) or via `workflow_dispatch`. The PR-only `changes` path filter, the push-back `autofix` job, the `python-smoke` subset, and the CI `changelog` job are removed; formatting is now a check-only `format` job, and the changelog requirement stays enforced by the pre-push hook. Run `make check` locally before opening a pull request.
 - **The vulture allowlist lives in `scripts/` next to the other developer tooling.** `vulture_whitelist.py` moves to `scripts/vulture_whitelist.py` unchanged; the `[tool.vulture]` `paths` list drops the now-redundant root entry because `scripts` is already scanned, and the CI `python` path filter, the pre-commit hook comment, and the CONTRIBUTING dead-code section follow the new location. The gate is behaviorally identical: same vulture pin, same config, same allowlist content. ([#287](https://github.com/SkyeAv/Tablassert/pull/287))
 
