@@ -1,9 +1,28 @@
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+# Redirect import-time log/store creation before any test module imports Tablassert.
+# Each xdist worker gets its own root, and no test can touch the developer's real home.
+os.environ["TABLASSERT_HOME"] = tempfile.mkdtemp(prefix="tablassert-test-workspace-")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_runtime_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the original cwd-relative STORE contract inside tests only.
+
+    WHY: build fixtures chdir into isolated run directories and create their own stores.
+    Production uses an absolute global path; retaining the old relative value here avoids
+    shared writes without changing how those fixtures seed and inspect cache artifacts.
+    """
+    from tablassert import utils
+
+    monkeypatch.setattr(utils, "STORE", Path(".tablassert/store"))
 
 
 @pytest.fixture
