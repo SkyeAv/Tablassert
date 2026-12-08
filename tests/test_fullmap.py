@@ -220,6 +220,167 @@ def test_resolve_honors_prioritize_category_given_strings(fullmap_db: Path) -> N
     assert result["subject_category"] == "biolink:Protein"
 
 
+@pytest.mark.parametrize(
+    ("names", "expected_equal"),
+    [
+        (
+            [
+                "(±)-ibuprofen",
+                "(+/-)-ibuprofen",
+                "(+-)-ibuprofen",
+                "rac-ibuprofen",
+                "racem-ibuprofen",
+                "racemic ibuprofen",
+                "DL-ibuprofen",
+                "(RS)-ibuprofen",
+                "(SR)-ibuprofen",
+            ],
+            True,
+        ),
+        (["(\u2212)-ibuprofen", "(-)-ibuprofen"], True),
+        (["(2R,3S)-tartaric acid", "(3S, 2R)-tartaric acid"], True),
+        (["alpha-D-glucose", "\u03b1-D-glucose"], True),
+        (["(R)-2-butanol", "2-butanol, (R)-"], True),
+        (["(R,S)-tartaric acid", "(RS)-tartaric acid"], False),
+        (["(r)-2-butanol", "(R)-2-butanol"], False),
+        (["rel-(1R,2S)-cyclohexane", "(1R*,2S*)-cyclohexane"], False),
+        (["D-glyceraldehyde", "(R)-glyceraldehyde", "(+)-glyceraldehyde"], False),
+    ],
+)
+def test_stereo_signature_canonicalizes_only_equivalent_spellings(names: list[str], expected_equal: bool) -> None:
+    """Descriptor systems stay typed while spelling variants of one system compare equal.
+
+    WHY: choosing L/R or racemate candidates by fuzzy text would conflate independent
+    IUPAC descriptor systems, while overly literal parsing would miss equivalent DB labels.
+    """
+    signatures: set[str] = {fullmap._stereo_signature(name) for name in names}
+    assert all(signatures)
+    assert len(signatures) == (1 if expected_equal else len(names))
+
+
+def test_stereo_signature_requires_complete_valid_descriptors() -> None:
+    """Malformed groups are ignored and mixed descriptors remain part of one complete signature.
+
+    WHY: partial parsing could make a substituted stereoisomer look identical to a query
+    that specified only one of its stereo centers.
+    """
+    assert fullmap._stereo_signature("(2R,,3S)-tartaric acid") == ""
+    mixed: str = fullmap._stereo_signature("(R)-(-)-2-butanol")
+    assert mixed
+    assert mixed != fullmap._stereo_signature("(R)-2-butanol")
+    assert mixed != fullmap._stereo_signature("(-)-2-butanol")
+
+
+def _stereo_ranking_raw() -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "term": ["lacticacid"] * 4,
+            "CURIE": ["PUBCHEM:POS", "PUBCHEM:NEG", "PUBCHEM:RAC", "CHEBI:GENERIC"],
+            "PREFERRED_NAME": ["(+)-lactic acid", "(-)-lactic acid", "(±)-lactic acid", "lactic acid"],
+            "CATEGORY_NAME": ["SmallMolecule"] * 4,
+            "TAXON_ID": [0] * 4,
+            "SOURCE_NAME": ["PUBCHEM"] * 4,
+            "SOURCE_VERSION": [rs.fullmap_source_version()] * 4,
+        }
+    )
+
+
+def _stereo_terms(raw_name: str) -> pl.DataFrame:
+    return pl.DataFrame({"term": ["lacticacid"], "nlp_level": [2], "_STEREO_KEY": [fullmap._stereo_signature(raw_name)]})
+
+
+def test_stereo_rank_prefers_exact_signature_without_changing_pr() -> None:
+    """The exact stereo signature wins while the established numeric PR stays intact.
+
+    WHY: level two returns all four candidates under one key; stereo evidence must order
+    them without redefining existing PR values used by callers and regression tests.
+    """
+    matches: pl.DataFrame = filter_and_rank(
+        _stereo_ranking_raw(), _stereo_terms("(+)-lactic acid"), taxon=None, prioritize=None, avoid=None, column_context=False
+    )
+    assert matches["CURIE"].to_list() == ["PUBCHEM:POS"]
+    assert matches["PR"].to_list() == [500]
+
+
+def test_stereo_rank_prefers_unspecified_over_conflicting_when_no_exact_match() -> None:
+    """A generic preferred name is safer than a conflicting stereoisomer.
+
+    WHY: when no exact signature survives, ambiguity should fall back to an unspecified
+    candidate rather than assert a known-incompatible configuration.
+    """
+    raw: pl.DataFrame = _stereo_ranking_raw().filter(pl.col("CURIE") != "PUBCHEM:POS")
+    matches: pl.DataFrame = filter_and_rank(raw, _stereo_terms("(+)-lactic acid"), taxon=None, prioritize=None, avoid=None, column_context=False)
+    assert matches["CURIE"].to_list() == ["CHEBI:GENERIC"]
+
+
+def test_stereo_rank_retains_conflicting_ties_when_no_safe_candidate_exists() -> None:
+    """Conflicting candidates remain tied if no matching or unspecified candidate exists.
+
+    WHY: stereo ranking is a preference, not a filter, and must not invent a unique CURIE
+    when the preferred names provide no safe choice.
+    """
+    raw: pl.DataFrame = _stereo_ranking_raw().filter(pl.col("CURIE").is_in(["PUBCHEM:NEG", "PUBCHEM:RAC"]))
+    matches: pl.DataFrame = filter_and_rank(raw, _stereo_terms("(+)-lactic acid"), taxon=None, prioritize=None, avoid=None, column_context=False)
+    assert set(matches["CURIE"].to_list()) == {"PUBCHEM:NEG", "PUBCHEM:RAC"}
+
+
+@pytest.mark.parametrize(
+    ("query", "preferred_names", "expected_curie"),
+    [
+        ("L-alanine", ["D-alanine", "alanine", "L-alanine"], "CHEBI:L"),
+        ("(2R,3R)-tartaric acid", ["(2R,3S)-tartaric acid", "tartaric acid", "(2R,3R)-tartaric acid", "(2S,3R)-tartaric acid"], "CHEBI:RR"),
+        ("(2RS,3RS)-tartaric acid", ["(2R,3S)-tartaric acid", "(2RS,3RS)-tartaric acid", "(2R,3R)-tartaric acid"], "CHEBI:RACEMIC_DIASTEREOMER"),
+    ],
+)
+def test_stereo_rank_covers_fischer_and_multi_center_diastereomers(query: str, preferred_names: list[str], expected_curie: str) -> None:
+    """Fischer and multi-center signatures select the requested stereoisomer.
+
+    WHY: the user-facing bug includes L/D and diastereomeric candidates, not only
+    one optical sign; every locant and racemic-center marker must participate.
+    """
+    raw: pl.DataFrame = pl.DataFrame(
+        {
+            "term": ["stereokey"] * len(preferred_names),
+            "CURIE": [expected_curie if name == query else f"CHEBI:{index}" for index, name in enumerate(preferred_names)],
+            "PREFERRED_NAME": preferred_names,
+            "CATEGORY_NAME": ["SmallMolecule"] * len(preferred_names),
+            "TAXON_ID": [0] * len(preferred_names),
+            "SOURCE_NAME": ["CHEBI"] * len(preferred_names),
+            "SOURCE_VERSION": [rs.fullmap_source_version()] * len(preferred_names),
+        }
+    )
+    terms: pl.DataFrame = pl.DataFrame({"term": ["stereokey"], "nlp_level": [2], "_STEREO_KEY": [fullmap._stereo_signature(query)]})
+    matches: pl.DataFrame = filter_and_rank(raw, terms, taxon=None, prioritize=None, avoid=None, column_context=False)
+    assert matches["CURIE"].to_list() == [expected_curie]
+
+
+def test_stereo_rank_null_preferred_name_counts_as_unspecified() -> None:
+    """A missing preferred label is unspecified evidence, not a conflicting descriptor.
+
+    WHY: null handling must not make an unlabeled candidate look less safe than a
+    candidate whose preferred name explicitly asserts another configuration.
+    """
+    raw: pl.DataFrame = (
+        _stereo_ranking_raw()
+        .filter(pl.col("CURIE") != "PUBCHEM:POS")
+        .with_columns(pl.when(pl.col("CURIE") == "CHEBI:GENERIC").then(pl.lit(None)).otherwise(pl.col("PREFERRED_NAME")).alias("PREFERRED_NAME"))
+    )
+    matches: pl.DataFrame = filter_and_rank(raw, _stereo_terms("(+)-lactic acid"), taxon=None, prioritize=None, avoid=None, column_context=False)
+    assert matches["CURIE"].to_list() == ["CHEBI:GENERIC"]
+
+
+def test_stereo_rank_generic_query_preserves_legacy_ties() -> None:
+    """An unstereoqualified query does not receive a stereo-based preference.
+
+    WHY: generic chemical names are often legitimate racemate or parent concepts, so the
+    resolver must not promote one enantiomer without explicit input evidence.
+    """
+    matches: pl.DataFrame = filter_and_rank(
+        _stereo_ranking_raw().head(2), _stereo_terms("lactic acid"), taxon=None, prioritize=None, avoid=None, column_context=False
+    )
+    assert set(matches["CURIE"].to_list()) == {"PUBCHEM:POS", "PUBCHEM:NEG"}
+
+
 def test_pr_case_insensitive_preferred() -> None:
     """case-insensitive preferred-name hits outrank synonym-only hits at the same priority."""
     terms: pl.DataFrame = pl.DataFrame({"term": ["brca1"], "nlp_level": [1]})

@@ -57,6 +57,10 @@ def fullmap_db(tmp_path: Path) -> Path:
         synonym_row("OMIM:600185", "breast cancer 1", ["breast cancer 1"], "Gene", ["NCBITaxon:9606"]),
         synonym_row("MONDO:0005148", "type 2 diabetes mellitus", ["type 2 diabetes mellitus", "T2DM"], "Disease", []),
         synonym_row("HGNC:6666", "mousegene", ["mousegene"], "Gene", ["NCBITaxon:10090"]),
+        synonym_row("PUBCHEM:POS", "(+)-lactic acid", ["lactic acid", "(+)-lactic acid"], "SmallMolecule", []),
+        synonym_row("PUBCHEM:NEG", "(-)-lactic acid", ["lactic acid", "(-)-lactic acid"], "SmallMolecule", []),
+        synonym_row("PUBCHEM:RAC", "(±)-lactic acid", ["lactic acid", "(±)-lactic acid"], "SmallMolecule", []),
+        synonym_row("CHEBI:GENERIC", "lactic acid", ["lactic acid"], "SmallMolecule", []),
     ]
     classes: Path = write_jsonl(tmp_path / "classes.ndjson", [class_row(row["curie"]) for row in rows])
     synonyms: Path = write_jsonl(tmp_path / "synonyms.ndjson", rows)
@@ -173,6 +177,53 @@ def test_multi_term_batch_issues_one_lookup_round_trip(fullmap_db: Path, monkeyp
     # 5 distinct probe keys ("Breast-Cancer 1" contributes a fresh level-one key plus the
     # shared stripped level-two key), fetched in exactly one batched call.
     assert calls == [5]
+
+
+@pytest.mark.parametrize(
+    ("raw_term", "expected_curie"),
+    [
+        ("(+)-lactic-acid", "PUBCHEM:POS"),
+        ("(-)-lactic-acid", "PUBCHEM:NEG"),
+        ("(\u2212)-lactic-acid", "PUBCHEM:NEG"),
+        ("(±)-lactic-acid", "PUBCHEM:RAC"),
+        ("(+/-)-lactic-acid", "PUBCHEM:RAC"),
+    ],
+)
+def test_stereo_level_two_prefers_matching_curie_per_raw_term(fullmap_db: Path, raw_term: str, expected_curie: str) -> None:
+    """Raw stereo descriptors disambiguate candidates sharing one level-two key.
+
+    WHY: every fixture clique carries the alias ``lactic acid``, so the deliberately
+    unmatched hyphenated level-one form exercises one shared DB result set rather than
+    passing through an easy exact-name level-one hit.
+    """
+    frame: pl.DataFrame = quick_map([raw_term], fullmap_db)[raw_term]
+    assert frame.get_column("CURIE").to_list() == [expected_curie]
+    assert frame.get_column("NLP_LEVEL").to_list() == [2]
+    assert frame.get_column("PR").to_list() == [500]
+    assert frame.columns == empty_matches(False).columns
+
+
+def test_stereo_shared_level_two_keys_stay_independent_in_one_lookup(fullmap_db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Different raw signs sharing a probe key get different answers from one DB fetch.
+
+    WHY: caching only by normalized term would silently reuse the first sign's ranking for
+    every later input, reintroducing the original stereochemistry bug.
+    """
+    real = fullmap_module.lookup_rows
+    calls: list[int] = []
+
+    def spy(db: Path, terms: list[str]) -> list[dict[str, object]]:
+        calls.append(len(terms))
+        return real(db, terms)
+
+    monkeypatch.setattr(fullmap_module, "lookup_rows", spy)
+    out: dict[str, pl.DataFrame] = quick_map(["(+)-lactic-acid", "(-)-lactic-acid", "(±)-lactic-acid"], fullmap_db)
+    assert {term: frame.get_column("CURIE").to_list() for term, frame in out.items()} == {
+        "(+)-lactic-acid": ["PUBCHEM:POS"],
+        "(-)-lactic-acid": ["PUBCHEM:NEG"],
+        "(±)-lactic-acid": ["PUBCHEM:RAC"],
+    }
+    assert len(calls) == 1
 
 
 def test_cli_renders_tables_and_no_matches_lines(fullmap_db: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
