@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file.
 ### Added
 
 - **`--release` drops negated edges.** A new `drop_negated` release filter removes rows whose Biolink `negated` slot is true (Boolean `true`, the number `1`, or text such as `TRUE` / `yes` / `1`) before entity resolution, alongside the `not_significant` filter, so a release graph carries only positive assertions. False, null, and unrecognized values are kept, sections without a `negated` column are untouched, and default builds are unchanged.
+- **CPython 3.15 is explicitly supported for the core pipeline.** The package metadata includes the 3.15 Trove classifier, release wheel builds provision 3.15 deliberately, and a dedicated CI job runs the core test suite on 3.15. YAML parsing falls back from `CSafeLoader` to the equally safe pure-Python `SafeLoader` when libyaml is unavailable; the optional `qc` extra remains dependent on upstream scientific packages publishing compatible 3.15 wheels.
 
 ## 23.0.1 - 2026-12-09
 

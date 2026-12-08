@@ -56,7 +56,6 @@ import pytest
 import yaml
 from pydantic import ValidationError
 from pydantic.fields import FieldInfo
-from yaml import CSafeLoader
 
 import tablassert.biolink as biolink_api
 import tablassert.enums as enums_api
@@ -69,7 +68,7 @@ import tablassert.utils as utils_module
 from tablassert.cli import APP
 from tablassert.errors import BiolinkRelocationWarning, UnpairedEffectAnnotationWarning
 from tablassert.fullmap import filter_and_rank, join_matches
-from tablassert.ingests import to_sections
+from tablassert.ingests import SAFE_YAML_LOADER, to_sections
 from tablassert.lib import Tcode
 from tablassert.models import (
     IPC,
@@ -151,7 +150,7 @@ class YamlSnippet:
         the template dict it is handed, so a cached parse would leak mutation between tests (and
         between the two workers that collect the same parametrization under xdist).
         """
-        return yaml.load(self.block, Loader=CSafeLoader)
+        return yaml.load(self.block, Loader=SAFE_YAML_LOADER)
 
 
 def _mkdocs() -> dict[str, Any]:
@@ -160,7 +159,7 @@ def _mkdocs() -> dict[str, Any]:
     Returns:
         The mkdocs configuration as a mapping.
     """
-    parsed: Any = yaml.load(MKDOCS.read_text(encoding="utf-8"), Loader=CSafeLoader)
+    parsed: Any = yaml.load(MKDOCS.read_text(encoding="utf-8"), Loader=SAFE_YAML_LOADER)
     assert isinstance(parsed, dict), f"{MKDOCS.name} did not parse to a mapping"
     return parsed
 
@@ -230,7 +229,7 @@ def _snippet(page: Path, line: int, block: str) -> YamlSnippet:
         reports it per block instead.
     """
     try:
-        parsed: Any = yaml.load(block, Loader=CSafeLoader)
+        parsed: Any = yaml.load(block, Loader=SAFE_YAML_LOADER)
     except yaml.YAMLError:
         parsed = None
     return YamlSnippet(page=page, line=line, block=block, kind=_classify(block, parsed))
@@ -1866,7 +1865,7 @@ def test_llms_cli_entry_matches_live_commands() -> None:
 
 def _workflow_purpose_terms(path: Path) -> set[str]:
     """Derive reader-facing purpose terms from one workflow's jobs, steps, and actions."""
-    workflow: Any = yaml.load(path.read_text(encoding="utf-8"), Loader=CSafeLoader)
+    workflow: Any = yaml.load(path.read_text(encoding="utf-8"), Loader=SAFE_YAML_LOADER)
     assert isinstance(workflow, dict), f"{path.name} has no parseable workflow"
     jobs: Any = workflow.get("jobs")
     assert isinstance(jobs, dict), f"{path.name} has no parseable jobs"
@@ -2240,7 +2239,7 @@ def _ci_workflow() -> dict[str, Any]:
     Returns:
         The workflow configuration as a mapping.
     """
-    parsed: Any = yaml.load(CI_WORKFLOW.read_text(encoding="utf-8"), Loader=CSafeLoader)
+    parsed: Any = yaml.load(CI_WORKFLOW.read_text(encoding="utf-8"), Loader=SAFE_YAML_LOADER)
     assert isinstance(parsed, dict), f"{CI_WORKFLOW.relative_to(ROOT)} did not parse to a mapping"
     return parsed
 
@@ -2399,7 +2398,7 @@ def test_contributing_and_installation_precommit_commands_match() -> None:
     fenced blocks, so a drift on either page -- or a config change the rationale stops matching --
     fails here.
     """
-    config: Any = yaml.load(PRE_COMMIT_CONFIG.read_text(encoding="utf-8"), Loader=CSafeLoader)
+    config: Any = yaml.load(PRE_COMMIT_CONFIG.read_text(encoding="utf-8"), Loader=SAFE_YAML_LOADER)
     hook_types: Any = config.get("default_install_hook_types") if isinstance(config, dict) else None
     assert hook_types, f"{PRE_COMMIT_CONFIG.name} no longer declares default_install_hook_types; re-derive this guard"
     assert set(hook_types) == {"pre-commit", "pre-push"}, (

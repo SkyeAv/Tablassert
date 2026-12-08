@@ -4,7 +4,7 @@ Install Tablassert's Python API, then add the `[cli]` extra to use the `tablasse
 
 ## Prerequisites
 
-- **Python 3.11 or higher**: Tablassert requires Python 3.11+ for compatibility with modern tooling
+- **Python 3.11 or higher**: Tablassert requires Python 3.11+ for compatibility with modern tooling. CPython 3.15 is supported for the core pipeline and tested in CI; the optional `qc` extra depends on scientific packages that may not yet publish Python 3.15 wheels
 - **UV package manager**: Recommended for fast, reliable dependency management
 
 ### Installing UV

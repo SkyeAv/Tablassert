@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from functools import reduce
+from importlib.util import find_spec
 from itertools import chain
 from pathlib import Path
 from typing import Any, Self, cast
@@ -3995,6 +3996,7 @@ def test_build_pipeline_head_mode_isolates_store_and_caps_rows(monkeypatch: Any,
     assert all(f.name.endswith(".head.parquet") for f in store_files)
 
 
+@pytest.mark.skipif(find_spec("sklearn") is None or find_spec("sentence_transformers") is None, reason="requires the qc extra")
 def test_compile_subgraph_threads_fine_phases_into_resolve_and_qc(monkeypatch: Any, tmp_path: Path) -> None:
     """compile_subgraph forwards on_phase into resolve_batch/fullmap_audit so fine sub-phases fire in order."""
     rows: dict[str, list[dict[str, object]]] = {
