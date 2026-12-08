@@ -468,7 +468,7 @@ def test_tcode_collect_omits_edge_linkout_when_override(fixtures_path: Path) -> 
 
 def test_tcode_collect_quick_exit_never_serves_another_mode_cached_parquet(monkeypatch: Any, fixtures_path: Path, tmp_path: Path) -> None:
     """A parquet cached by a non-release build never quick-exits a release build (and vice versa)."""
-    # STORE is relative to the cwd, so chdir keeps the simulated cache inside tmp_path.
+    # The test fixture patches STORE into tmp_path, so chdir keeps all artifacts together.
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".tablassert" / "store").mkdir(parents=True)
     data: Any = from_yaml(fixtures_path / "minimal_section.yaml")

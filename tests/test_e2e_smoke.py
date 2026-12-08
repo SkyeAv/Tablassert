@@ -58,8 +58,8 @@ def test_build_pipeline_against_real_redb(tmp_path: Path, monkeypatch: pytest.Mo
 
     The fullmap lookup is NOT monkeypatched: the only way ``HGNC:1100``/``HGNC:6871`` can
     appear in the KGX output is if the Python pipeline really called the Rust redb. Output
-    is redirected by ``chdir`` (``compile_graph`` writes to cwd, ``STORE`` is cwd-relative)
-    so the repo working tree stays clean.
+    is redirected by ``chdir`` (``compile_graph`` writes to cwd, and the test fixture
+    patches ``STORE`` into ``tmp_path``) so the repo working tree stays clean.
     """
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".tablassert" / "store").mkdir(parents=True)

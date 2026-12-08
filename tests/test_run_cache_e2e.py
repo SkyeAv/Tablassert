@@ -114,7 +114,7 @@ def _write_graph(run: Path, table: Path, rig_factory: Any, name: str) -> Path:
 
 
 def _run_dir(root: Path, name: str) -> Path:
-    """Create an isolated build directory with its own cwd-relative ``.tablassert/store``."""
+    """Create an isolated build directory with the fixture's cwd-shaped ``.tablassert/store``."""
     directory: Path = root / name
     (directory / ".tablassert" / "store").mkdir(parents=True)
     return directory
