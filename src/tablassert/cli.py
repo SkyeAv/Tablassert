@@ -608,8 +608,7 @@ def validate_graph_pipeline(configuration_file: Path, progress: PipelineProgress
     for table in g.tables:
         raw_table: object = from_yaml(table)
         sections: list[dict[str, Any]] = to_sections(raw_table, table)  # pyright: ignore
-        for section in sections:
-            table_sections.append((table, section))
+        table_sections.extend((table, section) for section in sections)
     n: int = len(table_sections)
     start, advance, _ = progress.section_loop(n, "Validate")
     for table, s in table_sections:

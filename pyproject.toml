@@ -137,6 +137,8 @@ dev = [
     "ruff>=0.15.6",
 ]
 
+lint-sql = ["sqlfluff==4.6.0"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Parallel by default via pytest-xdist (~7x faster full suite, identical coverage).
@@ -169,6 +171,7 @@ select = [
     "PIE", # flake8-pie
     "RET", # flake8-return
     "UP", # pyupgrade
+    "PERF", # perflint
 ]
 ignore = [
     "UP042", # keep enum/str-conversion behavior as-is

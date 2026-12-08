@@ -61,9 +61,7 @@ def _validate_node(node: Any, schema: dict[str, Any], class_name: str, path: str
     if not isinstance(node, dict):
         errors.append(LinkMLSubsetError(path, f"expected a mapping for class {class_name}, got {type(node).__name__}"))
         return
-    for key in node:
-        if key not in attributes:
-            errors.append(LinkMLSubsetError(f"{path}.{key}", "unknown slot for class " + class_name))
+    errors.extend(LinkMLSubsetError(f"{path}.{key}", "unknown slot for class " + class_name) for key in node if key not in attributes)
     for key, attribute in attributes.items():
         if attribute.get("required") and key not in node:
             errors.append(LinkMLSubsetError(f"{path}.{key}", "required slot missing"))

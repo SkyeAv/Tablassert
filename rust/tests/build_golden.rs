@@ -366,7 +366,7 @@ fn taxon_allowlist_metadata_is_stable_and_omitted_for_default_builds() {
     );
     assert_eq!(
         tablassert_rs::fullmap_taxon_allowlist_identity(filtered_a),
-        Some(identity.clone())
+        Some(identity)
     );
     assert_eq!(
         tablassert_rs::fullmap_taxon_allowlist_identity(unfiltered),

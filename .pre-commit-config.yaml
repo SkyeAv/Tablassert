@@ -11,7 +11,7 @@ default_install_hook_types: [pre-commit, pre-push]
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     # Keep in sync with the ruff pin resolved in uv.lock, which CI reads via `version-file`.
-    rev: v0.17.3
+    rev: v0.17.5
     hooks:
       # No `files:` filter: CI runs `ruff check .` over the whole tree, so scoping these to
       # src/ and tests/ meant new top-level directories could only ever fail in CI. Ruff's own
@@ -38,6 +38,14 @@ repos:
         # File scope comes from the globs/ignores in .markdownlint-cli2.jsonc (same policy as
         # ruff above: config decides, so new top-level trees cannot escape the gate).
         pass_filenames: false
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.11
+    hooks:
+      - id: actionlint
+        args: [-shellcheck=, -pyflakes=]
+        files: ^\.github/(workflows|actions)/
+        pass_filenames: false
+        stages: [pre-push]
   - repo: local
     hooks:
       - id: cargo-fmt
@@ -93,6 +101,13 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+        stages: [pre-push]
+      - id: lint-sql
+        name: SQLite query lint
+        entry: make lint-sql
+        language: system
+        files: '(\.(py|sql)$|^(pyproject\.toml|uv\.lock|Makefile)$)'
+        pass_filenames: false
         stages: [pre-push]
       - id: pyright
         name: pyright

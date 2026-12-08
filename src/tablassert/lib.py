@@ -1039,6 +1039,9 @@ def _has_top_level_order_by(query: str) -> bool:
     return re.search(r"\bORDER\s+BY\b", top_level, re.IGNORECASE) is not None
 
 
+_TABLE_SCAN_SQL = 'SELECT * FROM "{table}" ORDER BY rowid'
+
+
 def sql(p: Path, table: str | None, query: str | None) -> pl.LazyFrame:
     """Read a SQLite source as a LazyFrame with positional ``column_<n>`` names.
 
@@ -1082,7 +1085,7 @@ def sql(p: Path, table: str | None, query: str | None) -> pl.LazyFrame:
     else:
         if not table or not table.replace("_", "a").isalnum() or table[0].isdigit():
             raise TablassertError(f"`sql` table name {table!r} for {p} is not a plain identifier.", code="sql-invalid-table-name")
-        statement = f'SELECT * FROM "{table}" ORDER BY rowid'
+        statement = _TABLE_SCAN_SQL.format(table=table)
 
     allowed_actions: frozenset[int] = frozenset({sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE})
 

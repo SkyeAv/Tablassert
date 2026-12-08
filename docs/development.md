@@ -38,6 +38,19 @@ uv run pytest tests/test_lib.py::test_idxname_single_letter
 cargo test --manifest-path rust/Cargo.toml
 ```
 
+## Performance linting
+
+`make check` includes Ruff's `PERF` rules, Clippy's `perf` group, SQLite query linting, and
+GitHub Actions validation. Run `make lint-sql` or `make lint-workflows` to repeat the focused checks.
+
+The SQLite gate checks standalone `.sql` files, literal query arguments to `sql()` and SQLite
+execution methods, and named Python string templates ending in `_SQL`. It catches supported
+unconditioned `JOIN` forms and flags unused outer joins for review. SQLFluff's `AM08` does not
+detect comma cross products, tautological `ON` clauses, or every unconditioned `JOIN` when a
+`WHERE` clause is present. The gate does not estimate query costs or inspect dynamic queries from
+user configurations. Use SQLite's `EXPLAIN QUERY PLAN` against representative data to verify index
+use and sorting.
+
 ## Documentation
 
 This site is built with MkDocs Material. After editing anything under `docs/` or `mkdocs.yml`, validate the whole site locally before committing:
