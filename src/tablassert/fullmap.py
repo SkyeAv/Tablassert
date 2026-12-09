@@ -93,12 +93,14 @@ else:
     pl = LazyModule("polars")
 
 
-def empty_matches(column_context: bool) -> pl.DataFrame:
+def empty_matches(column_context: bool, stereo_key: str | None = None) -> pl.DataFrame:
     """Build an empty fullmap matches DataFrame using the canonical query schema.
 
     Args:
         column_context: When ``True``, add the ``FREQUENCY`` column used by
             column-context ranking.
+        stereo_key: Optional stereo partition key column to include for callers that
+            join empty results back by that key.
 
     Returns:
         Zero-row DataFrame with the fullmap matches schema.
@@ -117,6 +119,8 @@ def empty_matches(column_context: bool) -> pl.DataFrame:
 
     if column_context:
         schema["FREQUENCY"] = pl.Int64
+    if stereo_key:
+        schema[stereo_key] = pl.String
 
     return pl.DataFrame(schema=schema)  # pyright: ignore
 
@@ -513,6 +517,7 @@ def filter_and_rank(
     column_context: bool,
     exclude_prefixes: list[str] | None = None,
     exclude_regex: list[str] | None = None,
+    stereo_key: str | None = None,
 ) -> pl.DataFrame:
     """Join already-fetched redb rows against one column's own terms, then filter, rank, and dedup.
 
@@ -535,10 +540,11 @@ def filter_and_rank(
         retaining distinct tied CURIEs and collapsing duplicate ``(term, CURIE)``
         rows.
     """
-    stereo_key: str | None = "_STEREO_KEY" if "_STEREO_KEY" in terms.columns else None
+    if stereo_key is None:
+        stereo_key = "_STEREO_KEY" if "_STEREO_KEY" in terms.columns else None
     # Resolve_batch reuses one shared redb fetch per column.
     if raw.height == 0:
-        return empty_matches(column_context)
+        return empty_matches(column_context, stereo_key)
 
     result: pl.DataFrame = raw.join(terms, on="term", how="inner").rename({"nlp_level": "NLP_LEVEL"})
     if avoid:
@@ -555,7 +561,7 @@ def filter_and_rank(
         for pattern in exclude_regex:
             result = result.filter(~pl.col("CURIE").str.contains(pattern))
     if result.height == 0:
-        return empty_matches(column_context)
+        return empty_matches(column_context, stereo_key)
 
     if prioritize:
         priority_values: list[str] = _category_values(prioritize)
@@ -712,7 +718,13 @@ def join_matches(lf: pl.LazyFrame, col: str, matches: pl.DataFrame, tag: str = "
 
 
 def _join_matches_eager(
-    df: pl.DataFrame, col: str, matches: pl.DataFrame, tag: str = "_two", drop_unresolved: bool = True, taxon_key: str | None = None
+    df: pl.DataFrame,
+    col: str,
+    matches: pl.DataFrame,
+    tag: str = "_two",
+    drop_unresolved: bool = True,
+    taxon_key: str | None = None,
+    stereo_key: str | None = None,
 ) -> pl.DataFrame:
     """Eager core of ``join_matches``: join ranked matches into an in-memory frame.
 
@@ -727,6 +739,10 @@ def _join_matches_eager(
             ``matches``) that must match in addition to the term, used by per-row
             taxon scoping (``ResolveSpec.taxon_from``) so one term's matches from
             different taxon scopes never leak across rows. Dropped from the output.
+        stereo_key: Optional join-key column present on BOTH sides that must match
+            in addition to the term, used by per-row stereo signatures so one
+            level-two key's matches never leak across differently signed rows.
+            Dropped from the output.
 
     Returns:
         DataFrame with resolved columns. Tied best-ranked CURIEs are returned as
@@ -734,26 +750,27 @@ def _join_matches_eager(
         ``drop_unresolved`` is False.
     """
     l1: str = col
-    l2: str = l1 + tag
 
+    left_keys: list[str] = [l1]
+    right_keys: list[str] = ["term"]
+    if stereo_key is not None:
+        left_keys.append(stereo_key)
+        right_keys.append(stereo_key)
     if taxon_key is not None:
-        result: pl.DataFrame = df.join(
-            matches.filter(pl.col("NLP_LEVEL").eq(1)), left_on=[l1, taxon_key], right_on=["term", taxon_key], how="left", suffix="_l1"
-        )
-        l2_matches: pl.DataFrame = matches.filter(pl.col("NLP_LEVEL").eq(2))
-        result = result.join(l2_matches, left_on=[l2, taxon_key], right_on=["term", taxon_key], how="left", suffix="_l2")
-    else:
-        result = df.join(matches.filter(pl.col("NLP_LEVEL").eq(1)), left_on=l1, right_on="term", how="left", suffix="_l1")
-        l2_matches = matches.filter(pl.col("NLP_LEVEL").eq(2))
-        result = result.join(l2_matches, left_on=l2, right_on="term", how="left", suffix="_l2")
+        left_keys.append(taxon_key)
+        right_keys.append(taxon_key)
+    result: pl.DataFrame = df.join(matches.filter(pl.col("NLP_LEVEL").eq(1)), left_on=left_keys, right_on=right_keys, how="left", suffix="_l1")
+    l2_matches: pl.DataFrame = matches.filter(pl.col("NLP_LEVEL").eq(2))
+    result = result.join(l2_matches, left_on=[l1 + tag, *left_keys[1:]], right_on=right_keys, how="left", suffix="_l2")
 
     result = result.with_columns([_coalesce_expr(col, suffix, base, prefix, cast_str) for suffix, base, prefix, cast_str in _JOIN_COALESCE_SPECS])
 
-    exclude: str = r"^(CURIE|PREFERRED_NAME|CATEGORY_NAME|TAXON_ID|SOURCE_NAME|SOURCE_VERSION|NLP_LEVEL|PR|FREQUENCY)(_l2)?$"
-    if taxon_key is not None:
-        exclude = (
-            r"^(CURIE|PREFERRED_NAME|CATEGORY_NAME|TAXON_ID|SOURCE_NAME|SOURCE_VERSION|NLP_LEVEL|PR|FREQUENCY|" + re.escape(taxon_key) + r")(_l2)?$"
-        )
+    helper_keys: str = "|".join(re.escape(key) for key in (taxon_key, stereo_key) if key)
+    exclude: str = (
+        r"^(CURIE|PREFERRED_NAME|CATEGORY_NAME|TAXON_ID|SOURCE_NAME|SOURCE_VERSION|NLP_LEVEL|PR|FREQUENCY"
+        + (rf"|{helper_keys}" if helper_keys else "")
+        + r")(?:_l1|_l2)?$"
+    )
     result = result.select(pl.exclude(exclude))
     result = result.select(pl.exclude(col + tag))
     result = result.with_columns(pl.col(f"{col}_taxon").replace("NCBITaxon:0", None))
@@ -803,7 +820,7 @@ leak across rows, and dropped before the frame leaves the op.
 
 
 def _per_row_taxon_matches(
-    result: pl.DataFrame, spec: ResolveSpec, raw: pl.DataFrame, tag: str, column_context: bool
+    result: pl.DataFrame, spec: ResolveSpec, raw: pl.DataFrame, tag: str, column_context: bool, stereo_key: str | None = None
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Scope this spec's matches per row by the ``taxon_from`` column's resolved taxon.
 
@@ -857,12 +874,15 @@ def _per_row_taxon_matches(
     parts: list[pl.DataFrame] = []
     for taxon in sorted(set(result[_TAXON_SCOPE].to_list())):
         bucket: pl.DataFrame = result.filter(pl.col(_TAXON_SCOPE) == taxon)
-        bucket_terms: pl.DataFrame = distinct(bucket.lazy(), spec.col, spec.col + tag).collect()
+        bucket_terms: pl.DataFrame = distinct(bucket.lazy(), spec.col, spec.col + tag, stereo_key=stereo_key).collect()
         bucket_matches: pl.DataFrame = filter_and_rank(
-            raw, bucket_terms, taxon, spec.prioritize, spec.avoid, column_context, spec.exclude_prefixes, spec.exclude_regex
+            raw, bucket_terms, taxon, spec.prioritize, spec.avoid, column_context, spec.exclude_prefixes, spec.exclude_regex, stereo_key
         )
         parts.append(bucket_matches.with_columns(pl.lit(taxon).alias(_TAXON_SCOPE)))
-    return result, (pl.concat(parts) if parts else empty_matches(column_context))
+    if not parts:
+        empty: pl.DataFrame = empty_matches(column_context, stereo_key)
+        return result, empty.with_columns(pl.Series(_TAXON_SCOPE, [], dtype=pl.String))
+    return result, pl.concat(parts)
 
 
 def resolve_batch(
@@ -946,7 +966,26 @@ def resolve_batch(
     # the whole lazy plan once per column as separate collects.
     df: pl.DataFrame = lf.collect()
 
-    terms_by_col: dict[str, pl.DataFrame] = {spec.col: distinct(df.lazy(), spec.col, spec.col + tag).collect() for spec in specs}
+    stereo_keys: dict[str, str] = {}
+    for spec in specs:
+        raw_col: str = f"{spec.col}_pre_resolution"
+        if raw_col not in df.columns:
+            continue
+        stereo_key: str = f"__stereo_{spec.col}"
+        if stereo_key in df.columns:
+            raise TablassertError(
+                f"Cannot derive stereo evidence for column {spec.col!r}: private column {stereo_key!r} already exists in the input frame. "
+                "Rename the source column so resolution can add its per-row stereo key safely.",
+                code="resolve-stereo-key-collision",
+            )
+        df = df.with_columns(
+            pl.col(raw_col).cast(pl.String).map_batches(_stereo_signature_series, return_dtype=pl.String).fill_null("").alias(stereo_key)
+        )
+        stereo_keys[spec.col] = stereo_key
+
+    terms_by_col: dict[str, pl.DataFrame] = {
+        spec.col: distinct(df.lazy(), spec.col, spec.col + tag, stereo_key=stereo_keys.get(spec.col)).collect() for spec in specs
+    }
 
     union_terms: list[str] = pl.concat([t.select("term") for t in terms_by_col.values()]).unique().get_column("term").to_list()
 
@@ -958,18 +997,28 @@ def resolve_batch(
         if on_phase is not None:
             on_phase(f"resolve:{spec.col}")
         if spec.taxon_from is not None:
-            scoped_result, matches = _per_row_taxon_matches(result, spec, raw, tag, column_context)
+            scoped_result, matches = _per_row_taxon_matches(result, spec, raw, tag, column_context, stereo_keys.get(spec.col))
             if log:
                 log_unmatched(spec.col, terms_by_col[spec.col].lazy(), matches, section_hash, config_file)
-            result = _join_matches_eager(scoped_result, spec.col, matches, tag, drop_unresolved=not spec.nullable, taxon_key=_TAXON_SCOPE)
+            result = _join_matches_eager(
+                scoped_result, spec.col, matches, tag, drop_unresolved=not spec.nullable, taxon_key=_TAXON_SCOPE, stereo_key=stereo_keys.get(spec.col)
+            )
             continue
         terms_df: pl.DataFrame = terms_by_col[spec.col]
         matches: pl.DataFrame = filter_and_rank(
-            raw, terms_df, spec.taxon, spec.prioritize, spec.avoid, column_context, spec.exclude_prefixes, spec.exclude_regex
+            raw,
+            terms_df,
+            spec.taxon,
+            spec.prioritize,
+            spec.avoid,
+            column_context,
+            spec.exclude_prefixes,
+            spec.exclude_regex,
+            stereo_keys.get(spec.col),
         )
         if log:
             log_unmatched(spec.col, terms_df.lazy(), matches, section_hash, config_file)
-        result = _join_matches_eager(result, spec.col, matches, tag, drop_unresolved=not spec.nullable)
+        result = _join_matches_eager(result, spec.col, matches, tag, drop_unresolved=not spec.nullable, stereo_key=stereo_keys.get(spec.col))
 
     return result.lazy()
 
@@ -1004,6 +1053,8 @@ def resolve(
             also drops categories the ``Categories`` enum cannot name).
         exclude_prefixes: CURIE namespace prefixes (text before the first ':') to drop.
         exclude_regex: Regex patterns; any resolved CURIE matching one is dropped.
+        stereo_key: Optional terms column carrying per-row stereo signatures. When
+            omitted, a ``_STEREO_KEY`` terms column is detected for legacy callers.
         log: When ``True``, log unmatched level-one terms.
         section_hash: Short section hash (for log context).
         config_file: Originating config file (for log context).
@@ -1116,7 +1167,9 @@ def quick_map(
     # all live inside lookup_rows), then ONE filter/rank pass whose per-term best-tier
     # dedup already partitions results by probe key.
     rows: list[dict[str, object]] = lookup_rows(db, probe_keys) if probe_keys else []
-    matches: pl.DataFrame = filter_and_rank(pl.DataFrame(rows), terms_df, taxon, prioritize, avoid, False, exclude_prefixes, exclude_regex)
+    matches: pl.DataFrame = filter_and_rank(
+        pl.DataFrame(rows), terms_df, taxon, prioritize, avoid, False, exclude_prefixes, exclude_regex, "_STEREO_KEY"
+    )
     level_one_col: pl.Series = keys.get_column("term")
     level_two_col: pl.Series = keys.get_column("term_two")
     out: dict[str, pl.DataFrame] = {}

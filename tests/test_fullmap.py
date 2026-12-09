@@ -66,6 +66,14 @@ def fullmap_db(tmp_path: Path) -> Path:
             synonym_row("MONDO:51", "Wrong-taxon disease", ["disease_taxon"], "Disease", taxon="NCBITaxon:40674"),
             synonym_row("HGNC:9", "Gene A", ["contextual"], "Gene"),
             synonym_row("HGNC:10", "Gene B", ["contextual"], "Gene"),
+            synonym_row("PUBCHEM:POS", "(+)-lactic acid", ["lactic acid", "(+)-lactic acid"], "SmallMolecule", taxon="NCBITaxon:0"),
+            synonym_row("PUBCHEM:NEG", "(-)-lactic acid", ["lactic acid", "(-)-lactic acid"], "SmallMolecule", taxon="NCBITaxon:0"),
+            synonym_row("PUBCHEM:RAC", "(±)-lactic acid", ["lactic acid", "(±)-lactic acid"], "SmallMolecule", taxon="NCBITaxon:0"),
+            synonym_row("CHEBI:GENERIC", "lactic acid", ["lactic acid"], "SmallMolecule", taxon="NCBITaxon:0"),
+            synonym_row("HGNC:POS_HUMAN", "(+)-shared molecule", ["shared molecule"], "Gene"),
+            synonym_row("MGI:POS_MOUSE", "(+)-shared molecule", ["shared molecule"], "Gene", taxon="NCBITaxon:10090"),
+            synonym_row("HGNC:NEG_HUMAN", "(-)-shared molecule", ["shared molecule"], "Gene"),
+            synonym_row("MGI:NEG_MOUSE", "(-)-shared molecule", ["shared molecule"], "Gene", taxon="NCBITaxon:10090"),
         ],
     )
     output: Path = tmp_path / "data" / "fullmap.redb"
@@ -733,6 +741,165 @@ def test_filter_and_rank_empty_exclude_lists_noop() -> None:
     )
 
     assert sorted(matches["CURIE"].to_list()) == ["HGNC:1100", "OMIM:123"]
+
+
+def test_stereo_and_resolve_rejects_private_key_collision(fullmap_db: Path) -> None:
+    """A preexisting private stereo key name fails instead of being overwritten.
+
+    WHY: silently replacing the column could corrupt user data or another resolver's
+    join key; a coded failure makes the collision visible and actionable.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {"subject": ["lacticacid"], "subject_two": ["lacticacid"], "subject_pre_resolution": ["(+)-lactic-acid"], "__stereo_subject": ["user-owned"]}
+    ).lazy()
+
+    with pytest.raises(TablassertError) as exc_info:
+        resolve_batch(lf, [ResolveSpec("subject")], fullmap_db, log=False).collect()
+
+    assert exc_info.value.code == "resolve-stereo-key-collision"
+
+
+def test_stereo_and_resolve_partitions_shared_level_two_by_raw_row(fullmap_db: Path) -> None:
+    """Rows with the same level-two key use their own raw stereo descriptor.
+
+    WHY: builds keep ``<col>_pre_resolution`` snapshots, so entity resolution has
+    the evidence needed to avoid ranking every ``+``, ``-``, and racemate row alike.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {
+            "subject": ["(+)-lactic-acid", "(-)-lactic-acid", "(±)-lactic-acid"],
+            "subject_two": ["lacticacid", "lacticacid", "lacticacid"],
+            "subject_pre_resolution": ["(+)-lactic-acid", "(-)-lactic-acid", "(±)-lactic-acid"],
+        }
+    ).lazy()
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("subject")], fullmap_db, log=False).collect()
+
+    expected: dict[str, str] = {"(+)-lactic-acid": "PUBCHEM:POS", "(-)-lactic-acid": "PUBCHEM:NEG", "(±)-lactic-acid": "PUBCHEM:RAC"}
+    assert result.height == 3
+    for row in result.to_dicts():
+        assert row["subject"] == expected[row["subject_pre_resolution"]]
+        assert row["subject_nlp_level"] == 2
+        assert row["subject_source_version"] == rs.fullmap_source_version()
+    assert "__stereo_subject" not in result.columns
+    assert "_STEREO_KEY" not in result.columns
+
+
+def test_stereo_and_resolve_keeps_columns_independent_in_one_batch(fullmap_db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Subject and object stereo keys partition independently in one shared fetch.
+
+    WHY: both columns resolve from the same redb rows; one global helper column would
+    overwrite or alias the other column's stereo evidence.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {
+            "subject": ["(+)-lactic-acid", "(-)-lactic-acid"],
+            "subject_two": ["lacticacid", "lacticacid"],
+            "subject_pre_resolution": ["(+)-lactic-acid", "(-)-lactic-acid"],
+            "object": ["(-)-lactic-acid", "(+)-lactic-acid"],
+            "object_two": ["lacticacid", "lacticacid"],
+            "object_pre_resolution": ["(-)-lactic-acid", "(+)-lactic-acid"],
+        }
+    ).lazy()
+
+    real_lookup = fullmap.lookup_rows
+    calls: list[list[str]] = []
+
+    def spy(db: Path, terms: list[str]) -> list[dict[str, Any]]:
+        calls.append(terms)
+        return real_lookup(db, terms)
+
+    monkeypatch.setattr(fullmap, "lookup_rows", spy)
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("subject"), ResolveSpec("object")], fullmap_db, log=False).collect()
+
+    assert result.get_column("subject").to_list() == ["PUBCHEM:POS", "PUBCHEM:NEG"]
+    assert result.get_column("object").to_list() == ["PUBCHEM:NEG", "PUBCHEM:POS"]
+    assert len(calls) == 1
+    assert set(calls[0]) == {"(+)-lactic-acid", "(-)-lactic-acid", "lacticacid"}
+    assert "__stereo_subject" not in result.columns
+    assert "__stereo_object" not in result.columns
+
+
+def test_stereo_and_resolve_without_snapshot_keeps_legacy_ties(fullmap_db: Path) -> None:
+    """Frames without raw snapshots keep the pre-change tied behavior.
+
+    WHY: programmatic callers may pass already-normalized frames with no snapshot;
+    adding one silently would change their public input contract.
+    """
+    lf: pl.LazyFrame = pl.DataFrame({"subject": ["lacticacid"], "subject_two": ["lacticacid"]}).lazy()
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("subject")], fullmap_db, log=False).collect()
+
+    assert set(result.get_column("subject").to_list()) == {"PUBCHEM:POS", "PUBCHEM:NEG", "PUBCHEM:RAC"}
+
+
+def test_stereo_and_resolve_nullable_empty_result_hides_helper_columns(fullmap_db: Path) -> None:
+    """An all-empty candidate set keeps the row and exposes no private join key.
+
+    WHY: nullable qualifiers must retain unresolved rows; their empty-match join path
+    is the easiest place for a helper column or cross-row key to leak.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {"qualifier": ["unknownstereo"], "qualifier_two": ["unknownstereo"], "qualifier_pre_resolution": ["(+)-unknown-stereo"]}
+    ).lazy()
+
+    result: list[dict[str, Any]] = resolve_batch(lf, [ResolveSpec("qualifier", nullable=True)], fullmap_db, log=False).collect().to_dicts()
+
+    assert len(result) == 1
+    assert result[0]["qualifier"] is None
+    assert result[0]["qualifier_pre_resolution"] == "(+)-unknown-stereo"
+    assert set(result[0]) == {
+        "qualifier",
+        "qualifier_pre_resolution",
+        "qualifier_name",
+        "qualifier_category",
+        "qualifier_taxon",
+        "qualifier_source",
+        "qualifier_source_version",
+        "qualifier_nlp_level",
+    }
+
+
+def test_stereo_and_resolve_empty_taxon_frame_keeps_join_keys_aligned(fullmap_db: Path) -> None:
+    """An empty taxon-scoped frame joins without missing helper-key columns.
+
+    WHY: the empty-match schema must carry every key the join names, including both
+    stereo and taxon keys, or an empty section crashes instead of resolving to zero rows.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        schema={"subject": pl.String, "subject_taxon": pl.String, "object": pl.String, "object_two": pl.String, "object_pre_resolution": pl.String}
+    ).lazy()
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("object", taxon_from="subject")], fullmap_db, log=False).collect()
+
+    assert result.height == 0
+    assert "__taxon_scope" not in result.columns
+    assert "__stereo_object" not in result.columns
+
+
+def test_stereo_and_resolve_composes_with_taxon_from_scope(fullmap_db: Path) -> None:
+    """Per-row taxon and stereo keys compose without leaking either dimension.
+
+    WHY: both dimensions are join keys; losing either one would let a human row use a
+    mouse CURIE or a ``-`` row use the ``+`` CURIE.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {
+            "subject": ["NCBITaxon:9606", "NCBITaxon:10090"],
+            "subject_taxon": ["NCBITaxon:9606", "NCBITaxon:10090"],
+            "object": ["(+) shared molecule", "(+) shared molecule"],
+            "object_two": ["moleculshare", "moleculshare"],
+            "object_pre_resolution": ["(+) shared molecule", "(+) shared molecule"],
+        }
+    ).lazy()
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("object", taxon_from="subject")], fullmap_db, log=False).collect()
+
+    assert result.get_column("object").to_list() == ["HGNC:POS_HUMAN", "MGI:POS_MOUSE"]
+    assert "__taxon_scope" not in result.columns
+    assert "__stereo_object" not in result.columns
+    assert "_STEREO_KEY" not in result.columns
 
 
 def test_join_matches_coalesces_level_one_hit(fullmap_db: Path) -> None:

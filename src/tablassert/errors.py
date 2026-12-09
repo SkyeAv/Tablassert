@@ -53,6 +53,7 @@ TablassertErrorCodes = Literal[
     "sql-invalid-table-name",
     "sql-query-not-read-only",
     "resolve-bad-specs",
+    "resolve-stereo-key-collision",
     "taxon-from-conflict",
     "taxon-from-unknown-column",
     "taxon-from-self",
