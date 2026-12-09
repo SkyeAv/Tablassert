@@ -1023,6 +1023,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#performance-linting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance linting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#documentation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1128,6 +1139,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#performance-linting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance linting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#documentation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1195,6 +1217,16 @@ run the test and docs gates locally, and lint/format. The canonical contributor 
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>tests/test_lib.py::test_idxname_single_letter
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--manifest-path<span class="w"> </span>rust/Cargo.toml
 </code></pre></div>
+<h2 id="performance-linting">Performance linting<a class="headerlink" href="#performance-linting" title="Permanent link">&para;</a></h2>
+<p><code>make check</code> includes Ruff's <code>PERF</code> rules, Clippy's <code>perf</code> group, SQLite query linting, and
+GitHub Actions validation. Run <code>make lint-sql</code> or <code>make lint-workflows</code> to repeat the focused checks.</p>
+<p>The SQLite gate checks standalone <code>.sql</code> files, literal query arguments to <code>sql()</code> and SQLite
+execution methods, and named Python string templates ending in <code>_SQL</code>. It catches supported
+unconditioned <code>JOIN</code> forms and flags unused outer joins for review. SQLFluff's <code>AM08</code> does not
+detect comma cross products, tautological <code>ON</code> clauses, or every unconditioned <code>JOIN</code> when a
+<code>WHERE</code> clause is present. The gate does not estimate query costs or inspect dynamic queries from
+user configurations. Use SQLite's <code>EXPLAIN QUERY PLAN</code> against representative data to verify index
+use and sorting.</p>
 <h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
 <p>This site is built with MkDocs Material. After editing anything under <code>docs/</code> or <code>mkdocs.yml</code>, validate the whole site locally before committing:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>uv<span class="w"> </span>run<span class="w"> </span>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
