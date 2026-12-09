@@ -2,9 +2,9 @@
 
 Tablassert extracts knowledge assertions from tabular data into KGX NDJSON. The `tablassert` app
 requires the `[cli]` extra (`pip install "tablassert[cli]"` or `uv tool install "tablassert[cli]"`) and
-exposes **five subcommands**: `build-fullmap`, `build-kg`, `quick-map`, `validate`,
-and `validate-kgx`, plus an app-level `--version` flag. Run `tablassert --help` (or `<command> --help`)
-for the live surface.
+exposes **seven subcommands**: `build-fullmap`, `build-kg`, `migrate-workspace`, `quick-map`,
+`validate`, `validate-kgx`, and `workspace`, plus an app-level `--version` flag. Run
+`tablassert --help` (or `<command> --help`) for the live surface.
 
 ## Command index
 
@@ -12,9 +12,11 @@ for the live surface.
 | --- | --- |
 | [`build-fullmap`](#build-fullmap) | Build the embedded fullmap redb used for entity resolution |
 | [`build-kg`](#build-kg) | Build a KGX NDJSON knowledge graph from a YAML configuration |
+| [`migrate-workspace`](#migrate-workspace) | Move a legacy project-local `.tablassert` into the global workspace |
 | [`quick-map`](#quick-map) | Show what fullmap entity resolution does with one or more terms |
 | [`validate`](#validate) | Validate a graph or table configuration without executing it |
 | [`validate-kgx`](#validate-kgx) | Validate built KGX NDJSON against the Biolink Model and the Translator registry |
+| [`workspace`](#workspace) | Initialize and print the user-global workspace |
 
 ## App flags
 
@@ -102,6 +104,51 @@ See [Fullmap](fullmap.md) for the data pipeline, output schema, and graph-config
 
 ---
 
+## migrate-workspace
+
+Use this to move one existing project-local `.tablassert` directory into the user-global workspace.
+The command never discovers or migrates other projects automatically.
+
+```bash
+tablassert migrate-workspace [SOURCE] [ARGS]
+```
+
+The positional `SOURCE` (also `--source`) is an existing real directory and defaults to `.tablassert`.
+A symlink is rejected so a migration cannot follow a link outside the selected directory.
+
+| Option | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `SOURCE` (`--source`) | Path | No | `.tablassert` | Existing legacy workspace directory to migrate |
+| `--project` | str | No | source parent name | Archive name under `projects/`; a non-empty single path component of at most 128 characters, with no `/` or `\`, and not `.` or `..` |
+| `--dry-run` | Flag | No | `False` | Print the complete source-to-destination plan without creating, moving, or deleting anything |
+
+```bash
+# Inspect every move before any data changes
+tablassert migrate-workspace .tablassert --dry-run
+
+# Run the explicit migration under the source project's directory name
+tablassert migrate-workspace .tablassert
+
+# Choose the archive name explicitly
+tablassert migrate-workspace .tablassert --project million-kg
+```
+
+Entries under `store/`, `log/`, and `models/` move into the corresponding shared global directories.
+A legacy `sapbert-babel/` directory moves to `models/sapbert-babel/`. Every other entry is preserved
+under `projects/NAME/`, unchanged, so experiment outputs and agent state stay separated from caches.
+
+All destinations are preflighted before the first rename. Any existing destination, including a
+broken symlink, aborts the migration with `workspace-destination-conflict` and moves nothing. The
+command never overwrites or recursively merges existing entries. Only same-filesystem renames are
+supported: a cross-device request fails with `workspace-cross-device` before movement, rather than
+performing a partial multi-gigabyte copy. An OS move or cleanup failure raises
+`workspace-move-failed`; cleanup failures explicitly report that entries were already moved.
+
+Successful migration removes emptied legacy directories and the source root. Do not run a Tablassert
+build that writes into the source while a migration is in progress.
+
+---
+
 ## quick-map
 
 Use this to see what fullmap entity resolution will do with one or more terms: the rows a `build-kg`
@@ -183,13 +230,13 @@ never contend), while smaller batches stay serial. There is no flag to tune, and
 at any worker count.
 
 Output is written to `rig.artifact_base_path` (created when missing) as `{name}_{version}.nodes.ndjson`,
-`{name}_{version}.edges.ndjson`, and `{name}_{version}.RIG.yaml`; intermediate parquet lands in
-`.tablassert/store/`. Build-time store keys incorporate the source-file content, so editing a source
-file rebuilds exactly the sections that read the changed content. The first build after this key-format
-upgrade rebuilds every section once because the keys have changed; orphaned old parquet files are not
-automatically deleted. The RIG document is audited in memory before it is written: an invalid or
-incomplete RIG fails the build with `[rig-validation-failed]` and nothing is emitted. See
-[Graph Configuration](configuration/graph.md).
+`{name}_{version}.edges.ndjson`, and `{name}_{version}.RIG.yaml`; intermediate parquet lands in the
+shared user-global `~/.config/tablassert/store/` directory (see [workspace](#workspace)). Build-time
+store keys incorporate the source-file content, so editing a source file rebuilds exactly the sections
+that read the changed content. The first build after this key-format upgrade rebuilds every section
+once because the keys have changed; orphaned old parquet files are not automatically deleted. The RIG
+document is audited in memory before it is written: an invalid or incomplete RIG fails the build with
+`[rig-validation-failed]` and nothing is emitted. See [Graph Configuration](configuration/graph.md).
 
 ??? info "Build progress & stages"
     The build runs six stages in sequence (Loading Tables, Extracting Sections, Building TCode,
@@ -354,6 +401,38 @@ The validator supplies that `id` to its own in-memory copy of the record wheneve
 requires it, so compliant output validates without the duplicate identifier ever being written to disk.
 The decoded record and the built NDJSON are untouched, and the alias stops being applied on its own
 once a model release drops the requirement.
+
+---
+
+## workspace
+
+Use this to initialize the user-global runtime workspace and print its resolved path. The default is
+`~/.config/tablassert`; an absolute `XDG_CONFIG_HOME` changes the parent directory, and a non-empty
+absolute `TABLASSERT_HOME` takes precedence.
+
+```bash
+tablassert workspace
+```
+
+This command has no command-specific flags. It creates private `store/`, `log/`, `models/`, and
+`projects/` directories and a README. An existing README or runtime artifact is never overwritten.
+Run it after changing an override to inspect where subsequent builds will write.
+
+| Directory | Purpose |
+| --- | --- |
+| `store/` | Shared content-addressed compiled-subgraph parquet cache; disposable, rebuilt from configs when absent |
+| `log/` | Shared rotating `tablassert.log` files when the `[log]` extra is installed |
+| `models/sapbert-babel/` | Shared downloaded QC model checkpoint |
+| `projects/NAME/` | Project-specific experiment outputs, agent state, and other migrated artifacts; not managed as cache |
+
+Set an override for an entire shell session:
+
+```bash
+export TABLASSERT_HOME=/absolute/path/to/tablassert
+```
+
+A relative or empty `TABLASSERT_HOME` fails with `workspace-invalid-home` rather than silently
+creating a hidden directory in the current project.
 
 ---
 
