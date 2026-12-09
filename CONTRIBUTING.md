@@ -59,7 +59,9 @@ The `Makefile` is intentionally small and mirrors the underlying commands:
 | `make fmt-check` | Ruff format check and `cargo fmt --check` |
 | `make typecheck` | Pyright |
 | `make deadcode` | Vulture dead-code scan (unused functions, methods, classes, and attributes beyond what ruff and pyright catch) |
-| `make check` | Lint, format check, typecheck, dead-code scan, Python tests, Rust tests, and clippy with `-D warnings` |
+| `make lint-sql` | Check SQLite query syntax and join structure |
+| `make lint-workflows` | Run actionlint on GitHub Actions workflows |
+| `make check` | Python, SQL, and workflow lint; format, type, and dead-code checks; Python and Rust tests; Clippy |
 | `make patch` | Increment the release version's patch part in `pyproject.toml`, `uv.lock`, and `CITATION.cff`, and roll the `CHANGELOG.md` Unreleased section |
 | `make minor` | Same as `make patch` for the minor part (resets the patch) |
 | `make major` | Same as `make patch` for the major part (resets minor and patch) |
@@ -146,7 +148,9 @@ On every **commit**, fast and auto-fixing:
 On every **push**, the whole-repo gates:
 
 - `pyright`: the same type check CI runs.
-- `cargo-clippy`: all targets, warnings denied.
+- `cargo-clippy`: all targets, warnings denied, including the performance group.
+- `lint-sql`: SQLite query lint for Python and `.sql` sources.
+- `actionlint`: GitHub Actions lint when workflows or local composite-action metadata change.
 - `vulture`: dead-code scan over the `[tool.vulture]` paths.
 - `deptry`: dependency-hygiene scan when `src/`, `pyproject.toml`, or `uv.lock` changes.
 - `cargo-machete`: unused-Rust-dependency scan when a Cargo manifest changes (the hook builds the tool itself on first run).

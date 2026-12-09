@@ -1,4 +1,4 @@
-.PHONY: setup build dev test test-rust lint fmt fmt-check typecheck deadcode check patch minor major clean paper paper-check paper-pdf paper-image preprint preprint-pdf
+.PHONY: setup build dev test test-rust lint lint-sql lint-workflows fmt fmt-check typecheck deadcode check patch minor major clean paper paper-check paper-pdf paper-image preprint preprint-pdf
 
 # Install Python dev dependencies, CLI/QC/log extras, and the editable Rust extension.
 setup:
@@ -25,6 +25,13 @@ test-rust:
 lint:
 	uv run ruff check .
 
+lint-sql:
+	uv run --isolated --locked --only-group lint-sql python -m unittest discover -s scripts -p test_lint_sql.py
+	uv run --isolated --locked --only-group lint-sql python scripts/lint_sql.py
+
+lint-workflows:
+	uv run pre-commit run actionlint --all-files --hook-stage pre-push
+
 # Format Python and Rust code.
 fmt:
 	uv run ruff format .
@@ -45,7 +52,7 @@ deadcode:
 	uv run deptry .
 
 # Run the full local quality gate.
-check: lint fmt-check typecheck deadcode test test-rust
+check: lint lint-sql lint-workflows fmt-check typecheck deadcode test test-rust
 	cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 
 # Increment the release version's patch part everywhere the release workflow looks.

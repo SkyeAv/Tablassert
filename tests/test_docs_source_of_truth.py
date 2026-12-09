@@ -248,8 +248,7 @@ def _yaml_snippets(pages: list[Path] | None = None) -> list[YamlSnippet]:
     snippets: list[YamlSnippet] = []
     for page in _markdown_pages() if pages is None else pages:
         text: str = page.read_text(encoding="utf-8")
-        for match in FENCED_YAML.finditer(text):
-            snippets.append(_snippet(page, text.count("\n", 0, match.start()) + 1, match.group(1)))
+        snippets.extend(_snippet(page, text.count("\n", 0, match.start()) + 1, match.group(1)) for match in FENCED_YAML.finditer(text))
     return snippets
 
 

@@ -406,8 +406,7 @@ def _fuzz_record(rng: random.Random, group: int, record_index: int) -> dict[str,
 def _fuzz_dataset(rng: random.Random) -> list[str]:
     records: list[dict[str, Any]] = []
     for group in range(36):  # divergent same-id groups of 1-7 records
-        for record_index in range(1 + rng.randrange(7)):
-            records.append(_fuzz_record(rng, group, record_index))
+        records.extend(_fuzz_record(rng, group, record_index) for record_index in range(1 + rng.randrange(7)))
     rng.shuffle(records)
     lines = [json.dumps(record) for record in records]
     unique = len(lines)

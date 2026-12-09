@@ -69,6 +69,9 @@ dead_code = "deny"
 # tests + examples).  Deliberately NOT denied: needless_pass_by_value and
 # doc_markdown (too noisy / stylistic for this codebase).
 [lints.clippy]
+perf = { level = "deny", priority = -1 }
+# Opt in to this nursery lint without enabling unrelated nursery rules.
+redundant_clone = "deny"
 use_self = "deny"
 uninlined_format_args = "deny"
 redundant_closure_for_method_calls = "deny"
