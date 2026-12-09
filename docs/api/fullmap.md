@@ -97,6 +97,8 @@ Suffix appended to `col` to locate the `level_two` output column.
 
 The default `"_two"` matches `level_two`'s default tag.
 
+If the frame also contains `{col}_pre_resolution` with the raw value before normalization, resolution uses it to derive a per-row stereo signature. Normal builds and `resolve_many()` create this snapshot automatically. Frames without the snapshot keep the previous ranking behavior.
+
 ### Return Value
 
 Returns a Polars LazyFrame with these columns added:
@@ -118,10 +120,13 @@ The function:
 1. **Builds an in-memory term table** by collecting terms from both NLP levels and deduplicating by keeping first occurrences for deterministic ordering, then looks them up against the redb `records` table via the Rust `lookup_fullmap_terms()` extension function.
 
 2. **Ranks matches** by:
+   - Stereo evidence when the raw query carries an explicit descriptor: matching preferred-name signatures first, unspecified preferred names second, and conflicting signatures last
    - Category priority (if `prioritize` specified)
    - Preferred-name exactness (raw exact match first, then normalized level-one match)
    - NLP level (level one preferred over level two)
    - Category frequency (if `column_context=True`)
+
+   Stereo matching compares typed descriptor signatures within one nomenclature system. It canonicalizes equivalent spellings such as `(+/-)`, `rac-`, `DL-`, and unlocated `(RS)` racemate markers, but does not infer that `D/L`, `R/S`, optical rotation, `E/Z`, and `cis/trans` are interchangeable. Numeric `PR` values and tied-CURIE retention are unchanged.
 
 3. **Filters by:**
    - Taxon ID (if `taxon` specified)
@@ -233,7 +238,8 @@ against a fullmap exactly as a build would, one result frame per input term. It 
 chain a build runs per node column (normalization, probe keys, one batched redb fetch, then
 filter/rank/dedup), so the returned rows are the rows `build-kg` would emit for a cell holding
 that term under a `NodeEncoding` with the same settings. The whole input is ONE batched lookup,
-never a round trip per term.
+never a round trip per term. Explicit raw stereo descriptors are ranked independently per input even
+when their level-two probe keys are identical.
 
 ### Function Signature
 

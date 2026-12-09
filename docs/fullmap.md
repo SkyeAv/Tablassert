@@ -233,3 +233,12 @@ its ranked matches (`CURIE`, `PREFERRED_NAME`, `CATEGORY_NAME`, `TAXON_ID`, `SOU
 `--exclude-regex`), so it reproduces any column's resolution settings; see the
 [CLI reference](cli.md#quick-map). The Python-side core is `fullmap.quick_map()`
 ([Entity Resolution](api/fullmap.md)).
+
+When a raw term carries an explicit stereo descriptor, candidates whose preferred names carry the same
+typed signature rank first; preferred names without stereo evidence rank ahead of conflicting signatures.
+Equivalent racemate spellings such as `(+/-)`, `rac-`, `DL-`, and unlocated `(RS)` are compared as
+one signature. `D/L`, `R/S`, optical rotation, `E/Z`, and `cis/trans` remain independent systems: the
+resolver does not infer one from another or perform structure-aware identity checks. Raw signatures stay
+separate per input even when level-two normalization removes their punctuation and produces the same
+probe key. Preferred names come from BABEL and can be generic or imprecise, so this is a preference over
+available label evidence, not a guarantee that the returned CURIE is the structurally correct stereoisomer.
