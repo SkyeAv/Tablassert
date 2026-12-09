@@ -2,15 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 23.0.1 - 2026-12-09
 
 ### Changed
 
-- Contributor checks now enforce Ruff and Clippy performance rules, flag suspicious SQLite query shapes, and validate GitHub Actions workflows.
+- **Contributor checks enforce performance and workflow quality.** Ruff and Clippy performance rules, suspicious SQLite query-shape checks, and GitHub Actions validation now run locally and in CI. ([#315](https://github.com/SkyeAv/Tablassert/pull/315))
+- **Locked dependencies are refreshed.** Python minor/patch updates cover Pydantic, PyYAML, fastexcel, cyclopts, MkDocs Material, Ruff, and their transitive dependencies; Rust updates cover `rustc-hash`, `uuid`, and `zstd`. ([#319](https://github.com/SkyeAv/Tablassert/pull/319), [#318](https://github.com/SkyeAv/Tablassert/pull/318))
+- **GitHub Actions uses `astral-sh/setup-uv` 10.4.2.** ([#308](https://github.com/SkyeAv/Tablassert/pull/308))
 
 ### Fixed
 
-- **Fullmap prefers matching stereochemistry when a normalized lookup returns multiple CURIEs.** Explicit raw descriptors are compared with typed preferred-name signatures, with matching signatures ranked ahead of unspecified labels and conflicting stereoisomers; equivalent racemate spellings are canonicalized without inferring across `D/L`, `R/S`, optical rotation, `E/Z`, or `cis/trans` systems. Raw signatures remain separate per source row during level-two fallback, including `quick-map`, `resolve()`, `resolve_batch()`, and `resolve_many()`, while existing `PR` values, tie retention, and fullmap v6 databases are unchanged.
+- **Fullmap prefers matching stereochemistry when a normalized lookup returns multiple CURIEs.** Explicit raw descriptors are compared with typed preferred-name signatures, with matching signatures ranked ahead of unspecified labels and conflicting stereoisomers; equivalent racemate spellings are canonicalized without inferring across `D/L`, `R/S`, optical rotation, `E/Z`, or `cis/trans` systems. Raw signatures remain separate per source row during level-two fallback, including `quick-map`, `resolve()`, `resolve_batch()`, and `resolve_many()`, while existing `PR` values, tie retention, and fullmap v6 databases are unchanged. ([#316](https://github.com/SkyeAv/Tablassert/pull/316))
 
 ## 23.0.0 - 2026-12-08
 

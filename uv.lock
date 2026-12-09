@@ -2658,7 +2658,7 @@ wheels = [
 
 [[package]]
 name = "tablassert"
-version = "23.0.0"
+version = "23.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "biolink-model" },
