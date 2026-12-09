@@ -6,13 +6,13 @@ The `tablassert.utils` module provides the global workspace path constants and a
 
 **`BASE: Path`**: `workspace_root()`
 
-The resolved user-global workspace. The default is `~/.config/tablassert`; an absolute `XDG_CONFIG_HOME` changes the parent, and a non-empty absolute `TABLASSERT_HOME` takes precedence. The directory is created with user-only permissions on import.
+The resolved user-global workspace. The default is `~/.config/tablassert`; an absolute `XDG_CONFIG_HOME` changes the parent, and a non-empty absolute `TABLASSERT_HOME` takes precedence. Importing the module resolves paths but does not create any directory.
 
 **`STORE: Path`**: `BASE / "store"`
 
-Intermediate parquet storage for compiled subgraphs (`~/.config/tablassert/store/` by default). Created on import.
+Intermediate parquet storage for compiled subgraphs (`~/.config/tablassert/store/` by default). `ensure_store()` creates it with user-only permissions immediately before a build uses it.
 
-The log directory (`log.LOGASSERT`, `~/.config/tablassert/log/`) holding the loguru sink file `~/.config/tablassert/log/tablassert.log` when the `log` extra is installed, and the cached SapBERT model (`qc.MODEL`, `~/.config/tablassert/models/sapbert-babel/`) are likewise derived from `BASE`. Migrated project-specific artifacts live under `BASE/projects`.
+The log directory (`log.LOGASSERT`, `~/.config/tablassert/log/`) holding the loguru sink file `~/.config/tablassert/log/tablassert.log` when the `log` extra is installed, and the cached SapBERT model (`qc.MODEL`, `~/.config/tablassert/models/sapbert-babel/`) are likewise derived from `BASE`. Log directories are created when the first message is logged. Migrated project-specific artifacts live under `BASE/projects`.
 
 ## mkhash()
 

@@ -82,8 +82,8 @@ it cannot be detected by inspection. It is suggested when polars itself fails to
 cause is a CPU that lacks the instructions the default polars wheel requires.
 
 The `log` extra is the other exception: it never fails at all. Without loguru, Tablassert produces
-no logs: it does not create `.tablassert/log/`, write `tablassert.log`, forward messages to the
-progress display, honor `build-kg --log`, or warn about the missing extra. Install
+no logs: it does not create `~/.config/tablassert/log/`, write `tablassert.log`, forward messages to
+the progress display, honor `build-kg --log`, or warn about the missing extra. Install
 `pip install "tablassert[log]"` for loguru-backed file and progress logging (rotation, enqueue).
 
 ### Method 2: Install from GitHub main
@@ -140,6 +140,23 @@ the hook install wires the fast lint/format hooks for commit and push. Gate cont
 and the docs build live in [Development](development.md) and
 [`CONTRIBUTING.md`](https://github.com/SkyeAv/Tablassert/blob/main/CONTRIBUTING.md). To pick up
 `main`, re-run Method 3's `uv sync` and `maturin develop`.
+
+## Runtime workspace
+
+Runtime artifacts are user-global, not project-local. The default root is `~/.config/tablassert`.
+An absolute `XDG_CONFIG_HOME` changes the parent directory, and a non-empty absolute
+`TABLASSERT_HOME` takes precedence:
+
+```bash
+export TABLASSERT_HOME=/absolute/path/to/tablassert
+```
+
+`tablassert workspace` initializes the layout and prints the resolved root. Shared compiled-subgraph
+parquet lives in `store/`, logs in `log/`, and the QC model in `models/sapbert-babel/`; migrated
+project-specific artifacts live in `projects/`. Use
+`tablassert migrate-workspace .tablassert --dry-run` to inspect moving a legacy local workspace,
+then run the command without `--dry-run`. See the [CLI workspace command](cli.md#workspace) for
+the no-overwrite and same-filesystem rules.
 
 ## Troubleshooting
 

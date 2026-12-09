@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+### Breaking Changes
+
+- **Runtime artifacts move from each project's `.tablassert/` to one user-global workspace.** The default root is `~/.config/tablassert`; an absolute `XDG_CONFIG_HOME` changes the parent and a non-empty absolute `TABLASSERT_HOME` takes precedence. Compiled subgraph parquet lives in `store/`, loguru logs in `log/`, and the QC model in `models/sapbert-babel/`, all shared across projects, while migrated experiment and agent artifacts are preserved under `projects/<name>/`. Section store keys, emitted graph behavior, and fullmap locations are unchanged, but caches left in old local directories are not read until they are migrated. A relative or empty `TABLASSERT_HOME` now fails with `workspace-invalid-home` instead of silently creating another hidden local directory. Importing Tablassert no longer creates workspace directories; builds create `store/` on first use and the optional logger creates `log/` when its first message is written.
+  **Migration:** run `tablassert migrate-workspace .tablassert --dry-run` to inspect the complete mapping, then run it without `--dry-run`. The migration preflights every destination and never overwrites existing data; it accepts only same-filesystem renames and rejects cross-device requests before movement. Migration is per-project and explicit; no other directory is discovered or moved automatically.
+
+### Added
+
+- **`tablassert workspace` initializes the global runtime layout.** It creates private `store/`, `log/`, `models/`, and `projects/` directories plus a README, preserves any existing README or artifact, and prints the resolved root, making environment overrides easy to verify before a build.
+- **`tablassert migrate-workspace` organizes a legacy local workspace.** Shared store, log, and model entries move to their global directories, legacy `sapbert-babel/` moves to `models/sapbert-babel/`, and every other entry moves unchanged under `projects/<name>/`. `--dry-run` prints the full plan without filesystem side effects; conflicts, unsafe source or project paths, nested source and destination roots, cross-device moves, and OS move or cleanup failures are coded errors rather than partial silent migrations.
+
 ## 23.0.0 - 2026-12-08
 
 ### Breaking Changes

@@ -7,6 +7,9 @@ contract visible in one place.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -91,8 +94,19 @@ def test_runtime_constants_use_the_organized_layout() -> None:
     assert IMPORT_PROJECTS == IMPORT_BASE / "projects"
     assert IMPORT_LOG == IMPORT_BASE / "log"
     assert IMPORT_MODEL == IMPORT_MODELS / "sapbert-babel"
-    assert IMPORT_BASE.stat().st_mode & 0o777 == 0o700
-    assert IMPORT_STORE.stat().st_mode & 0o777 == 0o700
+
+
+def test_ensure_store_creates_a_private_store_on_demand(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Store creation happens at build time, not package import.
+
+    WHY: commands such as ``migrate-workspace --dry-run`` must be side-effect free,
+    so importing or resolving paths can never create the global workspace.
+    """
+    store: Path = tmp_path / "global" / "store"
+    monkeypatch.setattr(utils, "STORE", store)
+    assert utils.ensure_store() == store
+    assert store.stat().st_mode & 0o777 == 0o700
+    assert store.parent.stat().st_mode & 0o777 == 0o700
 
 
 def test_initialize_workspace_creates_private_layout_and_preserves_readme(
@@ -112,7 +126,18 @@ def test_initialize_workspace_creates_private_layout_and_preserves_readme(
         assert (base / name).stat().st_mode & 0o777 == 0o700
     assert base.stat().st_mode & 0o777 == 0o700
     text: str = (base / "README.md").read_text()
-    for expected in ("store/", "log/", "models/sapbert-babel/", "projects/", "TABLASSERT_HOME", "XDG_CONFIG_HOME", "--dry-run"):
+    for expected in (
+        "store/",
+        "log/",
+        "models/sapbert-babel/",
+        "projects/",
+        "TABLASSERT_HOME",
+        "XDG_CONFIG_HOME",
+        "--dry-run",
+        "disposable cache",
+        "Maintenance",
+        "never performs garbage collection",
+    ):
         assert expected in text
 
     (base / "README.md").write_text("local notes\n")
@@ -227,6 +252,36 @@ def test_cli_empty_dry_run_reports_no_entries_without_side_effects(
     assert "Dry run" in output
     assert not base.exists()
     assert source.is_dir()
+
+
+def test_real_cli_dry_run_has_no_workspace_side_effects(tmp_path: Path) -> None:
+    """A subprocess CLI dry-run must not create its configured global root.
+
+    WHY: importing the CLI pulls in path and logging modules. This guards the boundary
+    that neither module may create directories before the command explicitly acts.
+    """
+    source: Path = tmp_path / "demo" / ".tablassert"
+    (source / "store").mkdir(parents=True)
+    (source / "store" / "section.parquet").write_bytes(b"source")
+    global_root: Path = tmp_path / "global"
+    env: dict[str, str] = {**os.environ, "TABLASSERT_HOME": str(global_root)}
+    result: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.argv = ['tablassert', 'migrate-workspace', *sys.argv[1:]]; from tablassert.cli_entry import main; main()",
+            str(source),
+            "--dry-run",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "Dry run" in result.stdout
+    assert not global_root.exists()
+    assert (source / "store" / "section.parquet").read_bytes() == b"source"
 
 
 @pytest.mark.parametrize("source_kind", ["missing", "file", "symlink"])

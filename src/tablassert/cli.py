@@ -96,9 +96,10 @@ def _section_store_path(h: str, head: bool = False, release: bool = False, qc: b
         Store path like ``<h>.parquet`` with ``.head`` / ``.release`` / ``.qc`` /
         ``.linkouts`` inserted before the extension for each set flag.
     """
-    from tablassert.utils import STORE
+    from tablassert.utils import STORE, ensure_store
 
     suffix: str = (".head" if head else "") + (".release" if release else "") + (".qc" if qc else "") + (".linkouts" if linkouts else "")
+    ensure_store()
     return STORE / f"{h}{suffix}.parquet"
 
 

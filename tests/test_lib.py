@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 import tablassert.cli as cli
 import tablassert.lib as lib
-from tablassert import rs
+from tablassert import rs, utils
 from tablassert.biolink import ALLOWED_EDGE_FIELDS, EFFECT_TYPE_VALUES, ENUM_RANGED_QUALIFIERS, UNSATISFIABLE_EDGE_FIELDS, Categories, validate_kgx
 from tablassert.coerce import (
     _EFFECT_TYPE_ALIASES,
@@ -357,8 +357,9 @@ def test_tcode_collect_omits_drop_low_number_of_cases_for_other_predicates_in_re
     assert "drop_not_significant" in names
 
 
-def test_section_store_path_suffixes_every_build_mode() -> None:
+def test_section_store_path_suffixes_every_build_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """_section_store_path gives each build-mode flag combination its own cache file name."""
+    monkeypatch.setattr(utils, "STORE", tmp_path / "store")
     assert cli._section_store_path("abc123").name == "abc123.parquet"
     assert cli._section_store_path("abc123", head=True).name == "abc123.head.parquet"
     assert cli._section_store_path("abc123", release=True).name == "abc123.release.parquet"

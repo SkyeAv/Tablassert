@@ -47,7 +47,6 @@ import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
-from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Literal
 
@@ -1464,7 +1463,7 @@ def test_api_utils_paths_distinguish_log_directory_from_log_file() -> None:
     """``docs/api/utils.md`` must not conflate ``log.LOGASSERT`` (the log DIRECTORY) with the log FILE inside it.
 
     Live: ``log.LOGASSERT`` is ``utils.BASE / "log"`` -- the user-global ``~/.config/tablassert/log``
-    directory by default, created with ``mkdir`` at import when the ``log`` extra is installed --
+    directory by default, created when the first message is logged if the ``log`` extra is installed --
     while the loguru sink file is the private ``log._LOG_FILE`` at
     ``~/.config/tablassert/log/tablassert.log``. The reference once presented the file path AS
     ``log.LOGASSERT``, sending a reader who wanted the directory to a file.
@@ -1473,8 +1472,6 @@ def test_api_utils_paths_distinguish_log_directory_from_log_file() -> None:
     assert log_module.LOGASSERT == utils_module.BASE / "log", (
         f"live log.LOGASSERT is {log_module.LOGASSERT!r}, not utils.BASE / 'log'; re-derive this guard"
     )
-    if find_spec("loguru") is not None:
-        assert log_module.LOGASSERT.is_dir(), f"live log.LOGASSERT ({log_module.LOGASSERT}) is no longer a directory; re-derive this guard"
     assert log_module._LOG_FILE == log_module.LOGASSERT / "tablassert.log", (
         f"live log file is {log_module._LOG_FILE!r}, not LOGASSERT / 'tablassert.log'; re-derive this guard"
     )

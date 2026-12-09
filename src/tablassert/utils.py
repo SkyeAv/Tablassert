@@ -37,8 +37,17 @@ BASE: Path = workspace_root()
 STORE: Path = BASE / "store"
 MODELS: Path = BASE / "models"
 PROJECTS: Path = BASE / "projects"
-BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
-STORE.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+
+def ensure_store() -> Path:
+    """Create the private section-store directory on first build use.
+
+    Importing Tablassert must not create global directories: CLI commands such as
+    ``migrate-workspace --dry-run`` promise no filesystem side effects.
+    """
+    STORE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    STORE.mkdir(mode=0o700, exist_ok=True)
+    return STORE
 
 
 def mkhash(x: Any) -> str:
