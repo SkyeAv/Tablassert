@@ -1463,11 +1463,11 @@ def test_api_signatures_match_live_authority(binding: ApiSignatureBinding) -> No
 def test_api_utils_paths_distinguish_log_directory_from_log_file() -> None:
     """``docs/api/utils.md`` must not conflate ``log.LOGASSERT`` (the log DIRECTORY) with the log FILE inside it.
 
-    Live: ``log.LOGASSERT`` is ``utils.BASE / "log"`` -- the ``.tablassert/log`` directory,
-    created with ``mkdir`` at import when the ``log`` extra is installed -- while the loguru
-    sink file is the private ``log._LOG_FILE`` at ``.tablassert/log/tablassert.log``. The
-    reference once presented the file path AS ``log.LOGASSERT``, sending a reader who wanted
-    the directory to a file.
+    Live: ``log.LOGASSERT`` is ``utils.BASE / "log"`` -- the user-global ``~/.config/tablassert/log``
+    directory by default, created with ``mkdir`` at import when the ``log`` extra is installed --
+    while the loguru sink file is the private ``log._LOG_FILE`` at
+    ``~/.config/tablassert/log/tablassert.log``. The reference once presented the file path AS
+    ``log.LOGASSERT``, sending a reader who wanted the directory to a file.
     """
     # Live facts first, so a path change fails HERE rather than in the prose pins below.
     assert log_module.LOGASSERT == utils_module.BASE / "log", (
@@ -1485,8 +1485,9 @@ def test_api_utils_paths_distinguish_log_directory_from_log_file() -> None:
     paragraphs: list[str] = _paragraphs(text[start:end])
 
     # The directory: any paragraph naming LOGASSERT must call it a directory and give the
-    # directory path, so a reader cannot mistake the constant for the file it holds.
-    directory: str = str(log_module.LOGASSERT)
+    # default global directory path, so a reader cannot mistake the constant for the file it
+    # holds. The default path is documented rather than the live test override.
+    directory: str = "~/.config/tablassert/log"
     logassert_paragraphs: list[str] = [paragraph for paragraph in paragraphs if "LOGASSERT" in paragraph]
     assert logassert_paragraphs, f"{page.relative_to(ROOT)} 'Constants' never names log.LOGASSERT"
     for paragraph in logassert_paragraphs:
@@ -1500,7 +1501,7 @@ def test_api_utils_paths_distinguish_log_directory_from_log_file() -> None:
     # The file: the page must name the log file path, and no paragraph may present that file
     # path AS log.LOGASSERT -- a paragraph naming both must keep the directory label on
     # LOGASSERT so the reader can tell them apart.
-    log_file: str = str(log_module._LOG_FILE)
+    log_file: str = "~/.config/tablassert/log/tablassert.log"
     file_paragraphs: list[str] = [paragraph for paragraph in paragraphs if "tablassert.log" in paragraph]
     assert any(f"`{log_file}`" in paragraph for paragraph in file_paragraphs), (
         f"{page.relative_to(ROOT)} 'Constants' must name the log file `{log_file}`"

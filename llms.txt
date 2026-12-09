@@ -10,7 +10,7 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 - [README](README.md): high-level overview, install snippets, and one-command graph build.
 - [Documentation Site Home](docs/index.md): docs landing page and navigation context.
 - [Installation Guide](docs/installation.md): three install paths (PyPI, GitHub main, development from source), platform and Rust-toolchain notes, and the missing-extra behavior. Optional extras: `cli`, `rt`, `aria2`, `qc`, and `log`.
-- [CLI Reference](docs/cli.md): the five commands (`build-fullmap`, `build-kg`, `quick-map`, `validate`, and `validate-kgx`) plus the app-level `--version` flag.
+- [CLI Reference](docs/cli.md): the seven commands (`build-fullmap`, `build-kg`, `migrate-workspace`, `quick-map`, `validate`, `validate-kgx`, and `workspace`) plus the app-level `--version` flag.
 - [Tutorial](docs/tutorial.md): first end-to-end run from CSV input to KGX NDJSON output.
 
 ## YAML Authoring
@@ -24,13 +24,14 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 ## CLI and Runtime
 - [Fullmap Guide](docs/fullmap.md): entity-resolution database build pipeline and redb schema.
 - [CLI Entry Point](src/tablassert/cli_entry.py): console-script launcher (`main()`) and the `[cli]` runtime preflight.
-- [CLI Module](src/tablassert/cli.py): the five command implementations and the build pipeline stages.
+- [CLI Module](src/tablassert/cli.py): the seven command implementations and the build pipeline stages.
 
 ## API Reference
 - [Entity Resolution](docs/api/fullmap.md): the lower-level `resolve()` and `quick_map()` API.
 - [Batch Resolution](docs/api/lib.md): the `resolve_many()` convenience function.
 - [Quality Control](docs/api/qc.md): the four-stage `fullmap_audit()` pipeline.
-- [Utilities](docs/api/utils.md): hashing, store keys, and deterministic edge UUIDs.
+- [Utilities](docs/api/utils.md): global workspace paths, hashing, store keys, and deterministic edge UUIDs.
+- [Workspace](src/tablassert/workspace.py): non-destructive workspace initialization and explicit migration planning and execution.
 
 ## Contributor Development
 - [Contributing Guide](CONTRIBUTING.md): setup, style conventions, checks, and PR expectations.
@@ -60,7 +61,8 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 - [RIG Helpers](src/tablassert/rig.py): Resource Ingest Guide normalization and serialization helpers.
 - [Run Cache](src/tablassert/runcache.py): content-addressed op digests, worth-caching guards, the shared-prefix planner, and the ephemeral run cache.
 - [Graph Study](src/tablassert/study.py): assertions over final KGX NDJSON.
-- [Utilities](src/tablassert/utils.py): hashing, storage path constants, and filesystem helpers.
+- [Utilities](src/tablassert/utils.py): hashing and global workspace path resolution.
+- [Workspace](src/tablassert/workspace.py): non-destructive initialization and explicit legacy migration.
 - [Package Init](src/tablassert/__init__.py): public package import surface and compiled-extension bootstrap.
 - [Rust Extension](src/tablassert/rs.pyi): compiled Rust fullmap, NDJSON, UUID, and hash functions.
 
