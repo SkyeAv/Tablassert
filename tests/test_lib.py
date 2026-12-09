@@ -1253,6 +1253,52 @@ def test_resolve_many_runs_qc(monkeypatch: Any, tmp_path: Path) -> None:
     assert ("qc", "subject", "", "", "passed", True) in calls
 
 
+def test_resolve_many_uses_raw_stereo_snapshots(tmp_path: Path) -> None:
+    """resolve_many preserves per-input stereo evidence through level-two fallback.
+
+    WHY: ``resolve_many`` is the public batch API; its raw snapshots are the only way
+    to distinguish inputs whose stereo punctuation level two deletes.
+    """
+    classes: Path = tmp_path / "classes.ndjson"
+    synonyms: Path = tmp_path / "synonyms.ndjson"
+    rows: list[dict[str, object]] = [
+        {
+            "curie": "PUBCHEM:POS",
+            "preferred_name": "(+)-lactic acid",
+            "names": ["lactic acid", "(+)-lactic acid"],
+            "types": ["SmallMolecule"],
+            "taxa": [],
+        },
+        {
+            "curie": "PUBCHEM:NEG",
+            "preferred_name": "(-)-lactic acid",
+            "names": ["lactic acid", "(-)-lactic acid"],
+            "types": ["SmallMolecule"],
+            "taxa": [],
+        },
+        {
+            "curie": "PUBCHEM:RAC",
+            "preferred_name": "(±)-lactic acid",
+            "names": ["lactic acid", "(±)-lactic acid"],
+            "types": ["SmallMolecule"],
+            "taxa": [],
+        },
+    ]
+    classes.write_text("\n".join(json.dumps({"id": row["curie"], "equivalent_identifiers": []}) for row in rows) + "\n")
+    synonyms.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+    db: Path = tmp_path / "data" / "fullmap.redb"
+    rs.build_fullmap_db(db, [classes], [synonyms])
+
+    result: list[dict[str, Any]] = lib.resolve_many("subject", ["(+)-lactic-acid", "(-)-lactic-acid", "(±)-lactic-acid"], db, qc=False)
+
+    assert {row["original_subject"]: row["subject"] for row in result} == {
+        "(+)-lactic-acid": "PUBCHEM:POS",
+        "(-)-lactic-acid": "PUBCHEM:NEG",
+        "(±)-lactic-acid": "PUBCHEM:RAC",
+    }
+    assert all("subject_pre_resolution" not in row and "_STEREO_KEY" not in row for row in result)
+
+
 def test_resolve_many_accepts_direct_fullmap_file(monkeypatch: Any, tmp_path: Path) -> None:
     """resolve_many accepts a direct fullmap redb file path."""
     calls: list[Path] = []

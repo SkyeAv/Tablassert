@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- **Fullmap prefers matching stereochemistry when a normalized lookup returns multiple CURIEs.** Explicit raw descriptors are compared with typed preferred-name signatures, with matching signatures ranked ahead of unspecified labels and conflicting stereoisomers; equivalent racemate spellings are canonicalized without inferring across `D/L`, `R/S`, optical rotation, `E/Z`, or `cis/trans` systems. Raw signatures remain separate per source row during level-two fallback, including `quick-map`, `resolve()`, `resolve_batch()`, and `resolve_many()`, while existing `PR` values, tie retention, and fullmap v6 databases are unchanged.
+
 ## 23.0.0 - 2026-12-08
 
 ### Breaking Changes

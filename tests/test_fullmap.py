@@ -66,6 +66,14 @@ def fullmap_db(tmp_path: Path) -> Path:
             synonym_row("MONDO:51", "Wrong-taxon disease", ["disease_taxon"], "Disease", taxon="NCBITaxon:40674"),
             synonym_row("HGNC:9", "Gene A", ["contextual"], "Gene"),
             synonym_row("HGNC:10", "Gene B", ["contextual"], "Gene"),
+            synonym_row("PUBCHEM:POS", "(+)-lactic acid", ["lactic acid", "(+)-lactic acid"], "SmallMolecule", taxon="NCBITaxon:0"),
+            synonym_row("PUBCHEM:NEG", "(-)-lactic acid", ["lactic acid", "(-)-lactic acid"], "SmallMolecule", taxon="NCBITaxon:0"),
+            synonym_row("PUBCHEM:RAC", "(±)-lactic acid", ["lactic acid", "(±)-lactic acid"], "SmallMolecule", taxon="NCBITaxon:0"),
+            synonym_row("CHEBI:GENERIC", "lactic acid", ["lactic acid"], "SmallMolecule", taxon="NCBITaxon:0"),
+            synonym_row("HGNC:POS_HUMAN", "(+)-shared molecule", ["shared molecule"], "Gene"),
+            synonym_row("MGI:POS_MOUSE", "(+)-shared molecule", ["shared molecule"], "Gene", taxon="NCBITaxon:10090"),
+            synonym_row("HGNC:NEG_HUMAN", "(-)-shared molecule", ["shared molecule"], "Gene"),
+            synonym_row("MGI:NEG_MOUSE", "(-)-shared molecule", ["shared molecule"], "Gene", taxon="NCBITaxon:10090"),
         ],
     )
     output: Path = tmp_path / "data" / "fullmap.redb"
@@ -218,6 +226,214 @@ def test_resolve_honors_prioritize_category_given_strings(fullmap_db: Path) -> N
 
     assert result["subject"] == "UniProtKB:P28482"
     assert result["subject_category"] == "biolink:Protein"
+
+
+@pytest.mark.parametrize(
+    ("names", "expected_equal"),
+    [
+        (
+            [
+                "(±)-ibuprofen",
+                "(+/-)-ibuprofen",
+                "(+-)-ibuprofen",
+                "rac-ibuprofen",
+                "racem-ibuprofen",
+                "racemic ibuprofen",
+                "DL-ibuprofen",
+                "(RS)-ibuprofen",
+                "(SR)-ibuprofen",
+            ],
+            True,
+        ),
+        (["(\u2212)-ibuprofen", "(-)-ibuprofen"], True),
+        (["(2R,3S)-tartaric acid", "(3S, 2R)-tartaric acid"], True),
+        (["alpha-D-glucose", "\u03b1-D-glucose"], True),
+        (["(R)-2-butanol", "2-butanol, (R)-"], True),
+        (["(R,S)-tartaric acid", "(RS)-tartaric acid"], False),
+        (["(r)-2-butanol", "(R)-2-butanol"], False),
+        (["rel-(1R,2S)-cyclohexane", "(1R*,2S*)-cyclohexane"], False),
+        (["D-glyceraldehyde", "(R)-glyceraldehyde", "(+)-glyceraldehyde"], False),
+    ],
+)
+def test_stereo_signature_canonicalizes_only_equivalent_spellings(names: list[str], expected_equal: bool) -> None:
+    """Descriptor systems stay typed while spelling variants of one system compare equal.
+
+    WHY: choosing L/R or racemate candidates by fuzzy text would conflate independent
+    IUPAC descriptor systems, while overly literal parsing would miss equivalent DB labels.
+    """
+    signatures: set[str] = {fullmap._stereo_signature(name) for name in names}
+    assert all(signatures)
+    assert len(signatures) == (1 if expected_equal else len(names))
+
+
+def test_stereo_signature_requires_complete_valid_descriptors() -> None:
+    """Malformed groups are ignored and mixed descriptors remain part of one complete signature.
+
+    WHY: partial parsing could make a substituted stereoisomer look identical to a query
+    that specified only one of its stereo centers.
+    """
+    assert fullmap._stereo_signature("(2R,,3S)-tartaric acid") == ""
+    mixed: str = fullmap._stereo_signature("(R)-(-)-2-butanol")
+    assert mixed
+    assert mixed != fullmap._stereo_signature("(R)-2-butanol")
+    assert mixed != fullmap._stereo_signature("(-)-2-butanol")
+
+
+def test_stereo_signature_keeps_mixed_descriptor_groups() -> None:
+    """One group combining CIP and alkene descriptors yields typed per-entry evidence.
+
+    WHY: IUPAC names such as ``(3S,5Z,7E)`` are valid; dropping the whole group would
+    erase the stereo distinction between matching and conflicting labels.
+    """
+    mixed: str = fullmap._stereo_signature("(3S,5Z,7E)-trienol")
+    assert mixed
+    assert mixed == fullmap._stereo_signature("(7E, 3S, 5Z)-trienol")
+    assert mixed != fullmap._stereo_signature("(3S,5Z,7Z)-trienol")
+    assert mixed != fullmap._stereo_signature("(3R,5Z,7E)-trienol")
+    assert mixed != fullmap._stereo_signature("(3S)-trienol")
+    assert fullmap._stereo_signature("(3S,5Z,,7E)-trienol") == ""
+
+
+def test_stereo_rank_column_context_frequency_ignores_stereo_partitions() -> None:
+    """Category frequency counts fetched candidates once, not once per stereo partition.
+
+    WHY: a term signed both ``+`` and ``-`` repeats its candidates per partition; counting
+    those repeats would let one category outvote another and drop an unsigned term's CURIE.
+    """
+    raw: pl.DataFrame = pl.DataFrame(
+        {
+            "term": ["probe", "probe", "hint", "marker"],
+            "CURIE": ["HGNC:PROBE", "MONDO:PROBE", "HGNC:HINT", "MONDO:MARKER"],
+            "PREFERRED_NAME": ["probe gene", "probe disease", "hint", "marker"],
+            "CATEGORY_NAME": ["Gene", "Disease", "Gene", "Disease"],
+            "TAXON_ID": [0] * 4,
+            "SOURCE_NAME": ["X"] * 4,
+            "SOURCE_VERSION": [rs.fullmap_source_version()] * 4,
+        }
+    )
+    terms: pl.DataFrame = pl.DataFrame(
+        {
+            "term": ["probe", "hint", "marker", "marker"],
+            "nlp_level": [2] * 4,
+            "_STEREO_KEY": ["", "", fullmap._stereo_signature("(+)-marker"), fullmap._stereo_signature("(-)-marker")],
+        }
+    )
+
+    matches: pl.DataFrame = filter_and_rank(raw, terms, taxon=None, prioritize=None, avoid=None, column_context=True)
+
+    assert set(matches.filter(pl.col("term") == "probe")["CURIE"].to_list()) == {"HGNC:PROBE", "MONDO:PROBE"}
+    assert set(matches["FREQUENCY"].to_list()) == {2}
+    assert "_RAW_ROW" not in matches.columns
+
+
+def _stereo_ranking_raw() -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "term": ["lacticacid"] * 4,
+            "CURIE": ["PUBCHEM:POS", "PUBCHEM:NEG", "PUBCHEM:RAC", "CHEBI:GENERIC"],
+            "PREFERRED_NAME": ["(+)-lactic acid", "(-)-lactic acid", "(±)-lactic acid", "lactic acid"],
+            "CATEGORY_NAME": ["SmallMolecule"] * 4,
+            "TAXON_ID": [0] * 4,
+            "SOURCE_NAME": ["PUBCHEM"] * 4,
+            "SOURCE_VERSION": [rs.fullmap_source_version()] * 4,
+        }
+    )
+
+
+def _stereo_terms(raw_name: str) -> pl.DataFrame:
+    return pl.DataFrame({"term": ["lacticacid"], "nlp_level": [2], "_STEREO_KEY": [fullmap._stereo_signature(raw_name)]})
+
+
+def test_stereo_rank_prefers_exact_signature_without_changing_pr() -> None:
+    """The exact stereo signature wins while the established numeric PR stays intact.
+
+    WHY: level two returns all four candidates under one key; stereo evidence must order
+    them without redefining existing PR values used by callers and regression tests.
+    """
+    matches: pl.DataFrame = filter_and_rank(
+        _stereo_ranking_raw(), _stereo_terms("(+)-lactic acid"), taxon=None, prioritize=None, avoid=None, column_context=False
+    )
+    assert matches["CURIE"].to_list() == ["PUBCHEM:POS"]
+    assert matches["PR"].to_list() == [500]
+
+
+def test_stereo_rank_prefers_unspecified_over_conflicting_when_no_exact_match() -> None:
+    """A generic preferred name is safer than a conflicting stereoisomer.
+
+    WHY: when no exact signature survives, ambiguity should fall back to an unspecified
+    candidate rather than assert a known-incompatible configuration.
+    """
+    raw: pl.DataFrame = _stereo_ranking_raw().filter(pl.col("CURIE") != "PUBCHEM:POS")
+    matches: pl.DataFrame = filter_and_rank(raw, _stereo_terms("(+)-lactic acid"), taxon=None, prioritize=None, avoid=None, column_context=False)
+    assert matches["CURIE"].to_list() == ["CHEBI:GENERIC"]
+
+
+def test_stereo_rank_retains_conflicting_ties_when_no_safe_candidate_exists() -> None:
+    """Conflicting candidates remain tied if no matching or unspecified candidate exists.
+
+    WHY: stereo ranking is a preference, not a filter, and must not invent a unique CURIE
+    when the preferred names provide no safe choice.
+    """
+    raw: pl.DataFrame = _stereo_ranking_raw().filter(pl.col("CURIE").is_in(["PUBCHEM:NEG", "PUBCHEM:RAC"]))
+    matches: pl.DataFrame = filter_and_rank(raw, _stereo_terms("(+)-lactic acid"), taxon=None, prioritize=None, avoid=None, column_context=False)
+    assert set(matches["CURIE"].to_list()) == {"PUBCHEM:NEG", "PUBCHEM:RAC"}
+
+
+@pytest.mark.parametrize(
+    ("query", "preferred_names", "expected_curie"),
+    [
+        ("L-alanine", ["D-alanine", "alanine", "L-alanine"], "CHEBI:L"),
+        ("(2R,3R)-tartaric acid", ["(2R,3S)-tartaric acid", "tartaric acid", "(2R,3R)-tartaric acid", "(2S,3R)-tartaric acid"], "CHEBI:RR"),
+        ("(2RS,3RS)-tartaric acid", ["(2R,3S)-tartaric acid", "(2RS,3RS)-tartaric acid", "(2R,3R)-tartaric acid"], "CHEBI:RACEMIC_DIASTEREOMER"),
+    ],
+)
+def test_stereo_rank_covers_fischer_and_multi_center_diastereomers(query: str, preferred_names: list[str], expected_curie: str) -> None:
+    """Fischer and multi-center signatures select the requested stereoisomer.
+
+    WHY: the user-facing bug includes L/D and diastereomeric candidates, not only
+    one optical sign; every locant and racemic-center marker must participate.
+    """
+    raw: pl.DataFrame = pl.DataFrame(
+        {
+            "term": ["stereokey"] * len(preferred_names),
+            "CURIE": [expected_curie if name == query else f"CHEBI:{index}" for index, name in enumerate(preferred_names)],
+            "PREFERRED_NAME": preferred_names,
+            "CATEGORY_NAME": ["SmallMolecule"] * len(preferred_names),
+            "TAXON_ID": [0] * len(preferred_names),
+            "SOURCE_NAME": ["CHEBI"] * len(preferred_names),
+            "SOURCE_VERSION": [rs.fullmap_source_version()] * len(preferred_names),
+        }
+    )
+    terms: pl.DataFrame = pl.DataFrame({"term": ["stereokey"], "nlp_level": [2], "_STEREO_KEY": [fullmap._stereo_signature(query)]})
+    matches: pl.DataFrame = filter_and_rank(raw, terms, taxon=None, prioritize=None, avoid=None, column_context=False)
+    assert matches["CURIE"].to_list() == [expected_curie]
+
+
+def test_stereo_rank_null_preferred_name_counts_as_unspecified() -> None:
+    """A missing preferred label is unspecified evidence, not a conflicting descriptor.
+
+    WHY: null handling must not make an unlabeled candidate look less safe than a
+    candidate whose preferred name explicitly asserts another configuration.
+    """
+    raw: pl.DataFrame = (
+        _stereo_ranking_raw()
+        .filter(pl.col("CURIE") != "PUBCHEM:POS")
+        .with_columns(pl.when(pl.col("CURIE") == "CHEBI:GENERIC").then(pl.lit(None)).otherwise(pl.col("PREFERRED_NAME")).alias("PREFERRED_NAME"))
+    )
+    matches: pl.DataFrame = filter_and_rank(raw, _stereo_terms("(+)-lactic acid"), taxon=None, prioritize=None, avoid=None, column_context=False)
+    assert matches["CURIE"].to_list() == ["CHEBI:GENERIC"]
+
+
+def test_stereo_rank_generic_query_preserves_legacy_ties() -> None:
+    """An unstereoqualified query does not receive a stereo-based preference.
+
+    WHY: generic chemical names are often legitimate racemate or parent concepts, so the
+    resolver must not promote one enantiomer without explicit input evidence.
+    """
+    matches: pl.DataFrame = filter_and_rank(
+        _stereo_ranking_raw().head(2), _stereo_terms("lactic acid"), taxon=None, prioritize=None, avoid=None, column_context=False
+    )
+    assert set(matches["CURIE"].to_list()) == {"PUBCHEM:POS", "PUBCHEM:NEG"}
 
 
 def test_pr_case_insensitive_preferred() -> None:
@@ -572,6 +788,202 @@ def test_filter_and_rank_empty_exclude_lists_noop() -> None:
     )
 
     assert sorted(matches["CURIE"].to_list()) == ["HGNC:1100", "OMIM:123"]
+
+
+def test_stereo_and_resolve_rejects_private_key_collision(fullmap_db: Path) -> None:
+    """A preexisting private stereo key name fails instead of being overwritten.
+
+    WHY: silently replacing the column could corrupt user data or another resolver's
+    join key; a coded failure makes the collision visible and actionable.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {"subject": ["lacticacid"], "subject_two": ["lacticacid"], "subject_pre_resolution": ["(+)-lactic-acid"], "__stereo_subject": ["user-owned"]}
+    ).lazy()
+
+    with pytest.raises(TablassertError) as exc_info:
+        resolve_batch(lf, [ResolveSpec("subject")], fullmap_db, log=False).collect()
+
+    assert exc_info.value.code == "resolve-stereo-key-collision"
+
+
+def test_stereo_and_resolve_partitions_shared_level_two_by_raw_row(fullmap_db: Path) -> None:
+    """Rows with the same level-two key use their own raw stereo descriptor.
+
+    WHY: builds keep ``<col>_pre_resolution`` snapshots, so entity resolution has
+    the evidence needed to avoid ranking every ``+``, ``-``, and racemate row alike.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {
+            "subject": ["(+)-lactic-acid", "(-)-lactic-acid", "(±)-lactic-acid"],
+            "subject_two": ["lacticacid", "lacticacid", "lacticacid"],
+            "subject_pre_resolution": ["(+)-lactic-acid", "(-)-lactic-acid", "(±)-lactic-acid"],
+        }
+    ).lazy()
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("subject")], fullmap_db, log=False).collect()
+
+    expected: dict[str, str] = {"(+)-lactic-acid": "PUBCHEM:POS", "(-)-lactic-acid": "PUBCHEM:NEG", "(±)-lactic-acid": "PUBCHEM:RAC"}
+    assert result.height == 3
+    for row in result.to_dicts():
+        assert row["subject"] == expected[row["subject_pre_resolution"]]
+        assert row["subject_nlp_level"] == 2
+        assert row["subject_source_version"] == rs.fullmap_source_version()
+    assert "__stereo_subject" not in result.columns
+    assert "_STEREO_KEY" not in result.columns
+
+
+def test_stereo_and_resolve_keeps_columns_independent_in_one_batch(fullmap_db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Subject and object stereo keys partition independently in one shared fetch.
+
+    WHY: both columns resolve from the same redb rows; one global helper column would
+    overwrite or alias the other column's stereo evidence.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {
+            "subject": ["(+)-lactic-acid", "(-)-lactic-acid"],
+            "subject_two": ["lacticacid", "lacticacid"],
+            "subject_pre_resolution": ["(+)-lactic-acid", "(-)-lactic-acid"],
+            "object": ["(-)-lactic-acid", "(+)-lactic-acid"],
+            "object_two": ["lacticacid", "lacticacid"],
+            "object_pre_resolution": ["(-)-lactic-acid", "(+)-lactic-acid"],
+        }
+    ).lazy()
+
+    real_lookup = fullmap.lookup_rows
+    calls: list[list[str]] = []
+
+    def spy(db: Path, terms: list[str]) -> list[dict[str, Any]]:
+        calls.append(terms)
+        return real_lookup(db, terms)
+
+    monkeypatch.setattr(fullmap, "lookup_rows", spy)
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("subject"), ResolveSpec("object")], fullmap_db, log=False).collect()
+
+    assert result.get_column("subject").to_list() == ["PUBCHEM:POS", "PUBCHEM:NEG"]
+    assert result.get_column("object").to_list() == ["PUBCHEM:NEG", "PUBCHEM:POS"]
+    assert len(calls) == 1
+    assert set(calls[0]) == {"(+)-lactic-acid", "(-)-lactic-acid", "lacticacid"}
+    assert "__stereo_subject" not in result.columns
+    assert "__stereo_object" not in result.columns
+
+
+def test_stereo_and_resolve_cleanup_removes_only_owned_helper_key(fullmap_db: Path) -> None:
+    """Each join drops only its own stereo key, never a suffixed sibling.
+
+    WHY: ``__stereo_subject`` plus an optional ``_l1`` suffix also names the helper key
+    of a ``subject_l1`` column and could name a user-owned column; removing either
+    breaks the next join or silently deletes user data.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {
+            "subject": ["(+)-lactic-acid"],
+            "subject_two": ["lacticacid"],
+            "subject_pre_resolution": ["(+)-lactic-acid"],
+            "subject_l1": ["(-)-lactic-acid"],
+            "subject_l1_two": ["lacticacid"],
+            "subject_l1_pre_resolution": ["(-)-lactic-acid"],
+        }
+    ).lazy()
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("subject"), ResolveSpec("subject_l1")], fullmap_db, log=False).collect()
+
+    assert result.get_column("subject").to_list() == ["PUBCHEM:POS"]
+    assert result.get_column("subject_l1").to_list() == ["PUBCHEM:NEG"]
+    assert not [c for c in result.columns if c.startswith("__stereo_")]
+
+    user_owned: pl.LazyFrame = pl.DataFrame(
+        {
+            "subject": ["(+)-lactic-acid"],
+            "subject_two": ["lacticacid"],
+            "subject_pre_resolution": ["(+)-lactic-acid"],
+            "__stereo_subject_l1": ["user-owned"],
+        }
+    ).lazy()
+    kept: pl.DataFrame = resolve_batch(user_owned, [ResolveSpec("subject")], fullmap_db, log=False).collect()
+    assert kept.get_column("__stereo_subject_l1").to_list() == ["user-owned"]
+    assert "__stereo_subject" not in kept.columns
+
+
+def test_stereo_and_resolve_without_snapshot_keeps_legacy_ties(fullmap_db: Path) -> None:
+    """Frames without raw snapshots keep the pre-change tied behavior.
+
+    WHY: programmatic callers may pass already-normalized frames with no snapshot;
+    adding one silently would change their public input contract.
+    """
+    lf: pl.LazyFrame = pl.DataFrame({"subject": ["lacticacid"], "subject_two": ["lacticacid"]}).lazy()
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("subject")], fullmap_db, log=False).collect()
+
+    assert set(result.get_column("subject").to_list()) == {"PUBCHEM:POS", "PUBCHEM:NEG", "PUBCHEM:RAC"}
+
+
+def test_stereo_and_resolve_nullable_empty_result_hides_helper_columns(fullmap_db: Path) -> None:
+    """An all-empty candidate set keeps the row and exposes no private join key.
+
+    WHY: nullable qualifiers must retain unresolved rows; their empty-match join path
+    is the easiest place for a helper column or cross-row key to leak.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {"qualifier": ["unknownstereo"], "qualifier_two": ["unknownstereo"], "qualifier_pre_resolution": ["(+)-unknown-stereo"]}
+    ).lazy()
+
+    result: list[dict[str, Any]] = resolve_batch(lf, [ResolveSpec("qualifier", nullable=True)], fullmap_db, log=False).collect().to_dicts()
+
+    assert len(result) == 1
+    assert result[0]["qualifier"] is None
+    assert result[0]["qualifier_pre_resolution"] == "(+)-unknown-stereo"
+    assert set(result[0]) == {
+        "qualifier",
+        "qualifier_pre_resolution",
+        "qualifier_name",
+        "qualifier_category",
+        "qualifier_taxon",
+        "qualifier_source",
+        "qualifier_source_version",
+        "qualifier_nlp_level",
+    }
+
+
+def test_stereo_and_resolve_empty_taxon_frame_keeps_join_keys_aligned(fullmap_db: Path) -> None:
+    """An empty taxon-scoped frame joins without missing helper-key columns.
+
+    WHY: the empty-match schema must carry every key the join names, including both
+    stereo and taxon keys, or an empty section crashes instead of resolving to zero rows.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        schema={"subject": pl.String, "subject_taxon": pl.String, "object": pl.String, "object_two": pl.String, "object_pre_resolution": pl.String}
+    ).lazy()
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("object", taxon_from="subject")], fullmap_db, log=False).collect()
+
+    assert result.height == 0
+    assert "__taxon_scope" not in result.columns
+    assert "__stereo_object" not in result.columns
+
+
+def test_stereo_and_resolve_composes_with_taxon_from_scope(fullmap_db: Path) -> None:
+    """Per-row taxon and stereo keys compose without leaking either dimension.
+
+    WHY: both dimensions are join keys; losing either one would let a human row use a
+    mouse CURIE or a ``-`` row use the ``+`` CURIE.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {
+            "subject": ["NCBITaxon:9606", "NCBITaxon:10090"],
+            "subject_taxon": ["NCBITaxon:9606", "NCBITaxon:10090"],
+            "object": ["(+) shared molecule", "(+) shared molecule"],
+            "object_two": ["moleculshare", "moleculshare"],
+            "object_pre_resolution": ["(+) shared molecule", "(+) shared molecule"],
+        }
+    ).lazy()
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("object", taxon_from="subject")], fullmap_db, log=False).collect()
+
+    assert result.get_column("object").to_list() == ["HGNC:POS_HUMAN", "MGI:POS_MOUSE"]
+    assert "__taxon_scope" not in result.columns
+    assert "__stereo_object" not in result.columns
+    assert "_STEREO_KEY" not in result.columns
 
 
 def test_join_matches_coalesces_level_one_hit(fullmap_db: Path) -> None:
