@@ -279,6 +279,53 @@ def test_stereo_signature_requires_complete_valid_descriptors() -> None:
     assert mixed != fullmap._stereo_signature("(-)-2-butanol")
 
 
+def test_stereo_signature_keeps_mixed_descriptor_groups() -> None:
+    """One group combining CIP and alkene descriptors yields typed per-entry evidence.
+
+    WHY: IUPAC names such as ``(3S,5Z,7E)`` are valid; dropping the whole group would
+    erase the stereo distinction between matching and conflicting labels.
+    """
+    mixed: str = fullmap._stereo_signature("(3S,5Z,7E)-trienol")
+    assert mixed
+    assert mixed == fullmap._stereo_signature("(7E, 3S, 5Z)-trienol")
+    assert mixed != fullmap._stereo_signature("(3S,5Z,7Z)-trienol")
+    assert mixed != fullmap._stereo_signature("(3R,5Z,7E)-trienol")
+    assert mixed != fullmap._stereo_signature("(3S)-trienol")
+    assert fullmap._stereo_signature("(3S,5Z,,7E)-trienol") == ""
+
+
+def test_stereo_rank_column_context_frequency_ignores_stereo_partitions() -> None:
+    """Category frequency counts fetched candidates once, not once per stereo partition.
+
+    WHY: a term signed both ``+`` and ``-`` repeats its candidates per partition; counting
+    those repeats would let one category outvote another and drop an unsigned term's CURIE.
+    """
+    raw: pl.DataFrame = pl.DataFrame(
+        {
+            "term": ["probe", "probe", "hint", "marker"],
+            "CURIE": ["HGNC:PROBE", "MONDO:PROBE", "HGNC:HINT", "MONDO:MARKER"],
+            "PREFERRED_NAME": ["probe gene", "probe disease", "hint", "marker"],
+            "CATEGORY_NAME": ["Gene", "Disease", "Gene", "Disease"],
+            "TAXON_ID": [0] * 4,
+            "SOURCE_NAME": ["X"] * 4,
+            "SOURCE_VERSION": [rs.fullmap_source_version()] * 4,
+        }
+    )
+    terms: pl.DataFrame = pl.DataFrame(
+        {
+            "term": ["probe", "hint", "marker", "marker"],
+            "nlp_level": [2] * 4,
+            "_STEREO_KEY": ["", "", fullmap._stereo_signature("(+)-marker"), fullmap._stereo_signature("(-)-marker")],
+        }
+    )
+
+    matches: pl.DataFrame = filter_and_rank(raw, terms, taxon=None, prioritize=None, avoid=None, column_context=True)
+
+    assert set(matches.filter(pl.col("term") == "probe")["CURIE"].to_list()) == {"HGNC:PROBE", "MONDO:PROBE"}
+    assert set(matches["FREQUENCY"].to_list()) == {2}
+    assert "_RAW_ROW" not in matches.columns
+
+
 def _stereo_ranking_raw() -> pl.DataFrame:
     return pl.DataFrame(
         {
@@ -819,6 +866,43 @@ def test_stereo_and_resolve_keeps_columns_independent_in_one_batch(fullmap_db: P
     assert set(calls[0]) == {"(+)-lactic-acid", "(-)-lactic-acid", "lacticacid"}
     assert "__stereo_subject" not in result.columns
     assert "__stereo_object" not in result.columns
+
+
+def test_stereo_and_resolve_cleanup_removes_only_owned_helper_key(fullmap_db: Path) -> None:
+    """Each join drops only its own stereo key, never a suffixed sibling.
+
+    WHY: ``__stereo_subject`` plus an optional ``_l1`` suffix also names the helper key
+    of a ``subject_l1`` column and could name a user-owned column; removing either
+    breaks the next join or silently deletes user data.
+    """
+    lf: pl.LazyFrame = pl.DataFrame(
+        {
+            "subject": ["(+)-lactic-acid"],
+            "subject_two": ["lacticacid"],
+            "subject_pre_resolution": ["(+)-lactic-acid"],
+            "subject_l1": ["(-)-lactic-acid"],
+            "subject_l1_two": ["lacticacid"],
+            "subject_l1_pre_resolution": ["(-)-lactic-acid"],
+        }
+    ).lazy()
+
+    result: pl.DataFrame = resolve_batch(lf, [ResolveSpec("subject"), ResolveSpec("subject_l1")], fullmap_db, log=False).collect()
+
+    assert result.get_column("subject").to_list() == ["PUBCHEM:POS"]
+    assert result.get_column("subject_l1").to_list() == ["PUBCHEM:NEG"]
+    assert not [c for c in result.columns if c.startswith("__stereo_")]
+
+    user_owned: pl.LazyFrame = pl.DataFrame(
+        {
+            "subject": ["(+)-lactic-acid"],
+            "subject_two": ["lacticacid"],
+            "subject_pre_resolution": ["(+)-lactic-acid"],
+            "__stereo_subject_l1": ["user-owned"],
+        }
+    ).lazy()
+    kept: pl.DataFrame = resolve_batch(user_owned, [ResolveSpec("subject")], fullmap_db, log=False).collect()
+    assert kept.get_column("__stereo_subject_l1").to_list() == ["user-owned"]
+    assert "__stereo_subject" not in kept.columns
 
 
 def test_stereo_and_resolve_without_snapshot_keeps_legacy_ties(fullmap_db: Path) -> None:

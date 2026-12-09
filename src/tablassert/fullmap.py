@@ -320,6 +320,18 @@ _STEREO_WORD_PREFIX: re.Pattern[str] = re.compile(
 _STEREO_FISCHER: re.Pattern[str] = re.compile(r"(?<![A-Za-z0-9])(?P<descriptor>DL|D|L)-")
 _STEREO_ANOMER: re.Pattern[str] = re.compile(r"(?<![A-Za-z0-9])(?P<descriptor>alpha|beta|\u03b1|\u03b2)-", re.IGNORECASE)
 _STEREO_RACEMIC_WORD: re.Pattern[str] = re.compile(r"(?<![A-Za-z0-9])racemic(?![A-Za-z0-9])", re.IGNORECASE)
+_STEREO_FAMILY: dict[str, str] = {
+    "R": "cip",
+    "S": "cip",
+    "r": "pseudo",
+    "s": "pseudo",
+    "R*": "relative",
+    "S*": "relative",
+    "E": "alkene",
+    "Z": "alkene",
+    "RS": "cip-racemic",
+    "SR": "cip-racemic",
+}
 
 
 def _stereo_group_signature(group: str) -> str | None:
@@ -332,32 +344,19 @@ def _stereo_group_signature(group: str) -> str | None:
     if compact in {"RS", "SR"}:
         return "racemate"
 
-    entries: list[tuple[str, str, str]] = []
+    entries: list[tuple[str, str]] = []
     for item in compact.split(","):
         match: re.Match[str] | None = _STEREO_ENTRY.fullmatch(item)
         if not match:
             return None
-        locant: str = match.group(1) or ""
-        descriptor: str = match.group(2)
-        entries.append((locant, descriptor, item))
-    if not entries:
-        return None
+        entries.append((_STEREO_FAMILY[match.group(2)], item))
 
-    descriptors: set[str] = {descriptor for _, descriptor, _ in entries}
-    if descriptors <= {"R", "S"}:
-        family = "cip"
-    elif descriptors <= {"r", "s"}:
-        family = "pseudo"
-    elif descriptors <= {"R*", "S*"}:
-        family = "relative"
-    elif descriptors <= {"E", "Z"}:
-        family = "alkene"
-    elif descriptors <= {"RS", "SR"}:
-        family = "cip-racemic"
-    else:
-        return None
-    ordered: list[str] = sorted(item for _, _, item in entries)
-    return f"{family}:{','.join(ordered)}"
+    families: set[str] = {family for family, _ in entries}
+    if len(families) == 1:
+        return f"{families.pop()}:{','.join(sorted(item for _, item in entries))}"
+    # IUPAC groups may combine systems, e.g. (3S,5Z,7E). Tag every entry with its own
+    # family so descriptors from different systems never compare as interchangeable.
+    return "mixed:" + ",".join(sorted(f"{family}/{item}" for family, item in entries))
 
 
 def _stereo_signature(value: str | None) -> str:
@@ -459,6 +458,11 @@ def deduplicate_result(result: pl.DataFrame, column_context: bool, stereo_key: s
     Returns:
         DataFrame with one or more best-ranked rows per partition, unique by
         ``(term, stereo key, CURIE)``.
+
+    Note:
+        With ``stereo_key``, the same fetched row repeats once per stereo partition
+        of its term. ``FREQUENCY`` then counts distinct ``_RAW_ROW`` ids, so stereo
+        partitioning never inflates category evidence.
     """
     partition_columns: list[str] = ["term"] + ([stereo_key] if stereo_key else [])
     ranking_columns: list[str] = [*partition_columns]
@@ -470,7 +474,8 @@ def deduplicate_result(result: pl.DataFrame, column_context: bool, stereo_key: s
     descending += [False, False]
 
     if column_context:
-        frequency: pl.DataFrame = result.group_by("CATEGORY_NAME").agg(pl.len().alias("FREQUENCY"))
+        count: pl.Expr = pl.col("_RAW_ROW").n_unique() if stereo_key else pl.len()
+        frequency: pl.DataFrame = result.group_by("CATEGORY_NAME").agg(count.cast(pl.UInt32).alias("FREQUENCY"))
         result = result.join(frequency, on="CATEGORY_NAME", how="left")
 
         ranking_columns += ["FREQUENCY"]
@@ -534,6 +539,8 @@ def filter_and_rank(
         column_context: Whether to compute/use category frequency as a tiebreaker.
         exclude_prefixes: CURIE namespace prefixes (text before the first ':') to drop.
         exclude_regex: Regex patterns; any CURIE matching one is dropped.
+        stereo_key: Optional terms column carrying per-row stereo signatures. When
+            omitted, a ``_STEREO_KEY`` terms column is detected for legacy callers.
 
     Returns:
         Ranked matches DataFrame with one or more best-ranked rows per term,
@@ -546,6 +553,9 @@ def filter_and_rank(
     if raw.height == 0:
         return empty_matches(column_context, stereo_key)
 
+    if stereo_key:
+        # Stereo partitions repeat each fetched row; keep its identity for FREQUENCY.
+        raw = raw.with_row_index("_RAW_ROW")
     result: pl.DataFrame = raw.join(terms, on="term", how="inner").rename({"nlp_level": "NLP_LEVEL"})
     if avoid:
         avoid_values: list[str] = _category_values(avoid)
@@ -601,7 +611,7 @@ def filter_and_rank(
         .otherwise(pl.lit(2))
     )
     ranked: pl.DataFrame = deduplicate_result(result.with_columns(stereo_rank.alias("_STEREO_RANK")), column_context, stereo_key)
-    return ranked.drop(["_PREFERRED_STEREO", "_STEREO_RANK"])
+    return ranked.drop(["_PREFERRED_STEREO", "_STEREO_RANK", "_RAW_ROW"])
 
 
 def fullmap_db_path(fullmap: Path) -> Path:
@@ -765,13 +775,12 @@ def _join_matches_eager(
 
     result = result.with_columns([_coalesce_expr(col, suffix, base, prefix, cast_str) for suffix, base, prefix, cast_str in _JOIN_COALESCE_SPECS])
 
-    helper_keys: str = "|".join(re.escape(key) for key in (taxon_key, stereo_key) if key)
-    exclude: str = (
-        r"^(CURIE|PREFERRED_NAME|CATEGORY_NAME|TAXON_ID|SOURCE_NAME|SOURCE_VERSION|NLP_LEVEL|PR|FREQUENCY"
-        + (rf"|{helper_keys}" if helper_keys else "")
-        + r")(?:_l1|_l2)?$"
-    )
-    result = result.select(pl.exclude(exclude))
+    # Left joins coalesce the helper keys, so each exists once under its exact name.
+    # Exclude them by name only: a suffix pattern would also remove another column's
+    # helper key (``__stereo_subject_l1``) or a user-owned column of that name.
+    helper_keys: list[str] = [key for key in (taxon_key, stereo_key) if key]
+    exclude: str = r"^(CURIE|PREFERRED_NAME|CATEGORY_NAME|TAXON_ID|SOURCE_NAME|SOURCE_VERSION|NLP_LEVEL|PR|FREQUENCY)(?:_l1|_l2)?$"
+    result = result.select(pl.exclude(exclude, *helper_keys))
     result = result.select(pl.exclude(col + tag))
     result = result.with_columns(pl.col(f"{col}_taxon").replace("NCBITaxon:0", None))
     if drop_unresolved:
@@ -1041,7 +1050,9 @@ def resolve(
     """Case-dependent, provenance-rich named-entity recognition (single-column wrapper).
 
     Thin convenience wrapper around ``resolve_batch`` for callers resolving a
-    single column.
+    single column. When ``lf`` carries a ``{col}_pre_resolution`` snapshot of the
+    raw cell, each row's stereodescriptors are derived from it and rank candidates
+    sharing a level-two key; without the snapshot, ranking ignores stereo evidence.
 
     Args:
         lf: Source LazyFrame.
@@ -1053,8 +1064,6 @@ def resolve(
             also drops categories the ``Categories`` enum cannot name).
         exclude_prefixes: CURIE namespace prefixes (text before the first ':') to drop.
         exclude_regex: Regex patterns; any resolved CURIE matching one is dropped.
-        stereo_key: Optional terms column carrying per-row stereo signatures. When
-            omitted, a ``_STEREO_KEY`` terms column is detected for legacy callers.
         log: When ``True``, log unmatched level-one terms.
         section_hash: Short section hash (for log context).
         config_file: Originating config file (for log context).
