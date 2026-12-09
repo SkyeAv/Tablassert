@@ -23,16 +23,20 @@ DOCS: Path = ROOT / "docs"
 COMMAND_NAME_DOCS: dict[str, tuple[str, ...]] = {
     "build-fullmap": ("cli.md", "fullmap.md"),
     "build-kg": ("cli.md",),
+    "migrate-workspace": ("cli.md",),
     "quick-map": ("cli.md", "fullmap.md"),
     "validate": ("cli.md",),
     "validate-kgx": ("cli.md",),
+    "workspace": ("cli.md",),
 }
 COMMAND_FLAG_DOCS: dict[str, tuple[str, ...]] = {
     "build-fullmap": ("cli.md", "fullmap.md"),
     "build-kg": ("cli.md",),
+    "migrate-workspace": ("cli.md",),
     "quick-map": ("cli.md", "fullmap.md"),
     "validate": ("cli.md",),
     "validate-kgx": ("cli.md",),
+    "workspace": ("cli.md",),
 }
 
 

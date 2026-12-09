@@ -32,8 +32,7 @@ expectations.
 
 ### How-to guides
 
-- **[CLI Reference](cli.md)**: every command and flag: `build-kg`, `build-fullmap`, `validate`,
-  `validate-kgx`, `quick-map`
+- **[CLI Reference](cli.md)**: every command and flag: `build-kg`, `build-fullmap`, `migrate-workspace`, `quick-map`, `validate`, `validate-kgx`, and `workspace`
 - **[Fullmap](fullmap.md)**: obtain and build the entity-resolution database
 
 ### Reference

@@ -1,18 +1,18 @@
 # Utilities (utils)
 
-The `tablassert.utils` module provides the shared working-directory constants and a compact hashing helper used throughout the CLI; import it for deterministic section hashes and the `.tablassert/` artifact layout. Deterministic UUID generation for KGX edge identifiers lives in the Rust extension (`tablassert.rs`) and is documented below as well.
+The `tablassert.utils` module provides the global workspace path constants and a compact hashing helper used throughout the CLI; import it for deterministic section hashes and the shared artifact layout. Deterministic UUID generation for KGX edge identifiers lives in the Rust extension (`tablassert.rs`) and is documented below as well.
 
 ## Constants
 
-**`BASE: Path`**: `Path("./.tablassert")`
+**`BASE: Path`**: `workspace_root()`
 
-The single parent working directory. All runtime artifacts live beneath it.
+The resolved user-global workspace. The default is `~/.config/tablassert`; an absolute `XDG_CONFIG_HOME` changes the parent, and a non-empty absolute `TABLASSERT_HOME` takes precedence. Importing the module resolves paths but does not create any directory.
 
 **`STORE: Path`**: `BASE / "store"`
 
-Intermediate parquet storage for compiled subgraphs (`.tablassert/store/`). Created on import.
+Intermediate parquet storage for compiled subgraphs (`~/.config/tablassert/store/` by default). `ensure_store()` creates it with user-only permissions immediately before a build uses it.
 
-The log directory (`log.LOGASSERT`, `.tablassert/log/`) holding the loguru sink file `.tablassert/log/tablassert.log` when the `log` extra is installed, and the cached SapBERT model (`qc.MODEL`, `.tablassert/sapbert-babel/`) are likewise derived from `BASE`.
+The log directory (`log.LOGASSERT`, `~/.config/tablassert/log/`) holding the loguru sink file `~/.config/tablassert/log/tablassert.log` when the `log` extra is installed, and the cached SapBERT model (`qc.MODEL`, `~/.config/tablassert/models/sapbert-babel/`) are likewise derived from `BASE`. Log directories are created when the first message is logged. Migrated project-specific artifacts live under `BASE/projects`.
 
 ## mkhash()
 

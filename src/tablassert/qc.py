@@ -18,13 +18,13 @@ else:
 from tablassert import extras
 from tablassert.errors import QcRuntimeMissingError
 from tablassert.log import cat
-from tablassert.utils import BASE
+from tablassert.utils import MODELS
 
 logger = cat("QC")
 
 # Cache dir is keyed to the model: swapping HF repos must move the dir, or
 # existing installs would silently keep serving the previous checkpoint.
-MODEL: Path = BASE / "sapbert-babel"
+MODEL: Path = MODELS / "sapbert-babel"
 
 # Pass threshold for the SapBERT cosine-similarity stage. Carried over from the
 # BioBERT gate; synonym-alignment fine-tuning shifts true synonym pairs upward,

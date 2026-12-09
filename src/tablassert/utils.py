@@ -1,14 +1,53 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
 from tablassert import rs
-from tablassert.errors import SourceFileError
+from tablassert.errors import SourceFileError, TablassertError
 
-BASE: Path = Path("./.tablassert")
+
+def workspace_root() -> Path:
+    """Resolve the user-global Tablassert workspace without creating it.
+
+    ``TABLASSERT_HOME`` is an explicit, application-specific override and must be
+    absolute after expanding ``~``. Otherwise an absolute ``XDG_CONFIG_HOME`` is
+    honored; empty or relative XDG values fall back to ``~/.config`` as required by
+    the XDG Base Directory Specification.
+    """
+    override: str | None = os.environ.get("TABLASSERT_HOME")
+    if override is not None:
+        try:
+            path: Path = Path(override).expanduser()
+        except (OSError, RuntimeError) as exc:
+            raise TablassertError(f"TABLASSERT_HOME is invalid: {override!r} ({exc})", code="workspace-invalid-home") from exc
+        if not override or not path.is_absolute():
+            raise TablassertError(
+                f"TABLASSERT_HOME must be a non-empty absolute path after ~ expansion; got {override!r}", code="workspace-invalid-home"
+            )
+        return path
+
+    xdg_config: str = os.environ.get("XDG_CONFIG_HOME", "")
+    config_home: Path = Path(xdg_config) if xdg_config and Path(xdg_config).is_absolute() else Path.home() / ".config"
+    return config_home / "tablassert"
+
+
+BASE: Path = workspace_root()
 STORE: Path = BASE / "store"
-STORE.mkdir(parents=True, exist_ok=True)
+MODELS: Path = BASE / "models"
+PROJECTS: Path = BASE / "projects"
+
+
+def ensure_store() -> Path:
+    """Create the private section-store directory on first build use.
+
+    Importing Tablassert must not create global directories: CLI commands such as
+    ``migrate-workspace --dry-run`` promise no filesystem side effects.
+    """
+    STORE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    STORE.mkdir(mode=0o700, exist_ok=True)
+    return STORE
 
 
 def mkhash(x: Any) -> str:

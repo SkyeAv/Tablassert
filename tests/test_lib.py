@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 import tablassert.cli as cli
 import tablassert.lib as lib
-from tablassert import rs
+from tablassert import rs, utils
 from tablassert.biolink import ALLOWED_EDGE_FIELDS, EFFECT_TYPE_VALUES, ENUM_RANGED_QUALIFIERS, UNSATISFIABLE_EDGE_FIELDS, Categories, validate_kgx
 from tablassert.coerce import (
     _EFFECT_TYPE_ALIASES,
@@ -357,8 +357,9 @@ def test_tcode_collect_omits_drop_low_number_of_cases_for_other_predicates_in_re
     assert "drop_not_significant" in names
 
 
-def test_section_store_path_suffixes_every_build_mode() -> None:
+def test_section_store_path_suffixes_every_build_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """_section_store_path gives each build-mode flag combination its own cache file name."""
+    monkeypatch.setattr(utils, "STORE", tmp_path / "store")
     assert cli._section_store_path("abc123").name == "abc123.parquet"
     assert cli._section_store_path("abc123", head=True).name == "abc123.head.parquet"
     assert cli._section_store_path("abc123", release=True).name == "abc123.release.parquet"
@@ -468,7 +469,7 @@ def test_tcode_collect_omits_edge_linkout_when_override(fixtures_path: Path) -> 
 
 def test_tcode_collect_quick_exit_never_serves_another_mode_cached_parquet(monkeypatch: Any, fixtures_path: Path, tmp_path: Path) -> None:
     """A parquet cached by a non-release build never quick-exits a release build (and vice versa)."""
-    # STORE is relative to the cwd, so chdir keeps the simulated cache inside tmp_path.
+    # The test fixture patches STORE into tmp_path, so chdir keeps all artifacts together.
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".tablassert" / "store").mkdir(parents=True)
     data: Any = from_yaml(fixtures_path / "minimal_section.yaml")
