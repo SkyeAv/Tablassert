@@ -1545,6 +1545,7 @@ dropped as well.</p>
 <li><code>col + tag</code>: the <code>level_two</code> output (non-word characters removed by the same compiled Rust filter that derives the build-side level-two keys)</li>
 </ul>
 <p>The default <code>"_two"</code> matches <code>level_two</code>'s default tag.</p>
+<p>If the frame also contains <code>{col}_pre_resolution</code> with the raw value before normalization, resolution uses it to derive a per-row stereo signature. Normal builds and <code>resolve_many()</code> create this snapshot automatically. Frames without the snapshot keep the previous ranking behavior.</p>
 <h3 id="return-value">Return Value<a class="headerlink" href="#return-value" title="Permanent link">&para;</a></h3>
 <p>Returns a Polars LazyFrame with these columns added:</p>
 <table>
@@ -1602,15 +1603,15 @@ dropped as well.</p>
 <li>
 <p><strong>Ranks matches</strong> by:</p>
 </li>
+<li>Stereo evidence when the raw query carries an explicit descriptor: matching preferred-name signatures first, unspecified preferred names second, and conflicting signatures last</li>
 <li>Category priority (if <code>prioritize</code> specified)</li>
 <li>Preferred-name exactness (raw exact match first, then normalized level-one match)</li>
 <li>NLP level (level one preferred over level two)</li>
-<li>
-<p>Category frequency (if <code>column_context=True</code>)</p>
-</li>
-<li>
-<p><strong>Filters by:</strong></p>
-</li>
+<li>Category frequency (if <code>column_context=True</code>)</li>
+</ol>
+<p>Stereo matching compares typed descriptor signatures within one nomenclature system. It canonicalizes equivalent spellings such as <code>(+/-)</code>, <code>rac-</code>, <code>DL-</code>, and unlocated <code>(RS)</code> racemate markers, but does not infer that <code>D/L</code>, <code>R/S</code>, optical rotation, <code>E/Z</code>, and <code>cis/trans</code> are interchangeable. Numeric <code>PR</code> values and tied-CURIE retention are unchanged.</p>
+<ol>
+<li><strong>Filters by:</strong></li>
 <li>Taxon ID (if <code>taxon</code> specified)</li>
 <li>Category avoidance (if <code>avoid</code> specified; unnameable categories are dropped with it)</li>
 <li>Excluded CURIE prefixes (if <code>exclude_prefixes</code> specified)</li>
@@ -1706,7 +1707,8 @@ against a fullmap exactly as a build would, one result frame per input term. It 
 chain a build runs per node column (normalization, probe keys, one batched redb fetch, then
 filter/rank/dedup), so the returned rows are the rows <code>build-kg</code> would emit for a cell holding
 that term under a <code>NodeEncoding</code> with the same settings. The whole input is ONE batched lookup,
-never a round trip per term.</p>
+never a round trip per term. Explicit raw stereo descriptors are ranked independently per input even
+when their level-two probe keys are identical.</p>
 <h3 id="function-signature_1">Function Signature<a class="headerlink" href="#function-signature_1" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">quick_map</span><span class="p">(</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>  <span class="n">terms</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
