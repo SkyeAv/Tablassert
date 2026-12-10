@@ -37,6 +37,7 @@ from tablassert.lib import (
     coerce_study_size_columns,
     coerced_target,
     drop_low_number_of_cases,
+    drop_negated,
     drop_not_significant,
     drop_zero_effect_size,
     edge_category,
@@ -302,10 +303,12 @@ def test_tcode_collect_orders_release_filters_before_resolve_when_release(fixtur
 
     collected: list[tuple[Any, tuple[Any]]] = tcode_model.collect(tmp_path / "fullmap.redb")  # pyright: ignore
     drop_ns_idx: int = next(i for i, op in enumerate(collected) if op[0].__name__ == "drop_not_significant")
+    drop_negated_idx: int = next(i for i, op in enumerate(collected) if op[0].__name__ == "drop_negated")
     drop_zero_idx: int = next(i for i, op in enumerate(collected) if op[0].__name__ == "drop_zero_effect_size")
     resolve_idx: int = next(i for i, op in enumerate(collected) if op[0].__name__ == "resolve_batch")
 
     assert drop_ns_idx < resolve_idx
+    assert drop_negated_idx < resolve_idx
     assert drop_zero_idx < resolve_idx
 
 
@@ -321,6 +324,7 @@ def test_tcode_collect_omits_release_filters_without_release(fixtures_path: Path
     names: list[str] = [op[0].__name__ for op in collected]
 
     assert "drop_not_significant" not in names
+    assert "drop_negated" not in names
     assert "drop_zero_effect_size" not in names
     assert "drop_low_number_of_cases" not in names
     assert names.index("sig") < names.index("resolve_batch")
@@ -1553,6 +1557,46 @@ def test_drop_not_significant_keeps_all_other_bands() -> None:
     lf: pl.LazyFrame = pl.DataFrame({"q": bands}).lazy()
     result: pl.DataFrame = drop_not_significant(lf, col="q").collect()
     assert list(result["q"]) == [b for b in bands if b != "not_significant"]
+
+
+def test_drop_negated_removes_true_keeps_false_and_nulls() -> None:
+    """drop_negated drops negated=True edges while keeping False and null.
+
+    Why: a Biolink edge with ``negated: true`` asserts the relationship does NOT hold,
+    so a release graph of positive assertions must not ship it; an unset or false
+    ``negated`` is a positive assertion and must survive.
+    """
+    lf: pl.LazyFrame = pl.DataFrame({"subject": ["a", "b", "c"], "negated": [True, False, None]}).lazy()
+    result: pl.DataFrame = drop_negated(lf).collect()
+    assert list(result["subject"]) == ["b", "c"]
+    assert list(result["negated"]) == [False, None]
+
+
+def test_drop_negated_matches_text_and_numeric_spellings() -> None:
+    """drop_negated treats truthy text/number spellings as negated and keeps everything else.
+
+    Why: ``negated`` arrives as a string column from TSV/Excel sources and as the number 1
+    from a YAML ``encoding: true`` literal (``Encoding.encoding`` is ``str | int | float``).
+    Pydantic's lax bool reads ``TRUE``/``yes``/``1`` as true at validation time, so release
+    must drop those too; unrecognized text such as a header row is kept, never guessed true.
+    """
+    cells: list[str | None] = ["TRUE", " true ", "yes", "Y", "on", "t", "1", "1.0", "false", "0", "no", "", "negated", None]
+    lf: pl.LazyFrame = pl.DataFrame({"subject": [str(i) for i in range(len(cells))], "negated": cells}).lazy()
+    result: pl.DataFrame = drop_negated(lf).collect()
+    assert list(result["negated"]) == ["false", "0", "no", "", "negated", None]
+    numeric: pl.LazyFrame = pl.DataFrame({"subject": ["a", "b", "c"], "negated": [1, 0, None]}).lazy()
+    assert list(drop_negated(numeric).collect()["subject"]) == ["b", "c"]
+
+
+def test_drop_negated_noop_without_column() -> None:
+    """drop_negated is a no-op when the negated column is absent.
+
+    Why: most sections never set ``negated``; the release filter must not fail or drop rows there.
+    """
+    lf: pl.LazyFrame = pl.DataFrame({"subject": ["a", "b"]}).lazy()
+    result: pl.DataFrame = drop_negated(lf).collect()
+    assert result.shape == (2, 1)
+    assert list(result["subject"]) == ["a", "b"]
 
 
 def test_drop_zero_effect_size_removes_zero_keeps_nonzero_and_nulls() -> None:
@@ -3666,6 +3710,45 @@ def test_compile_subgraph_e2e_release_drops_zero_effect_size_before_fullmap_look
     assert result["object"].to_list() == ["MONDO:1"]
     # biolink-model 4.4.4 types ``effect_size`` float (PR #1774): a real JSON number.
     assert result["effect_size"].to_list() == [1.5]
+    assert "droppedgen" not in looked_up
+    assert "droppeddiseas" not in looked_up
+
+
+def test_compile_subgraph_e2e_release_drops_negated_before_fullmap_lookup(monkeypatch: Any, tmp_path: Path) -> None:
+    """release-mode subgraph compilation drops negated=true rows before resolution.
+
+    Why: a negated Biolink edge asserts the relationship does NOT hold; --release must
+    ship only positive assertions and must not pay a fullmap lookup for a row it drops.
+    """
+    # Keys are the level_one form of the source row below ("KeptGene" -> "keptgen", Porter2 stem).
+    rows: dict[str, list[dict[str, object]]] = {
+        "keptgen": [fake_fullmap_row("keptgen", "HGNC:1", "KEPTGENE", "Gene", 9606)],
+        "keptdiseas": [fake_fullmap_row("keptdiseas", "MONDO:1", "Kept disease", "Disease", 0)],
+        "droppedgen": [fake_fullmap_row("droppedgen", "HGNC:2", "DROPPEDGENE", "Gene", 9606)],
+        "droppeddiseas": [fake_fullmap_row("droppeddiseas", "MONDO:2", "Dropped disease", "Disease", 0)],
+    }
+    calls: list[list[str]] = install_fake_fullmap(monkeypatch, rows)
+    table_path, _ = write_text_section(
+        tmp_path,
+        "release_drop_negated",
+        {
+            "statement": {"subject": {"method": "column", "encoding": "A"}, "object": {"method": "column", "encoding": "B"}},
+            "annotations": [{"annotation": "negated", "method": "column", "encoding": "C"}],
+            "provenance": {"repo": "PMC", "publication": "PMC0000000"},
+        },
+        ["DroppedGene\tDroppedDisease\tTRUE", "KeptGene\tKeptDisease\tFALSE"],
+    )
+    data: Any = from_yaml(table_path)
+    store: Path = tmp_path / "release_drop_negated.parquet"
+    tcode_model: Tcode = Tcode.model_validate({**data, "config": table_path, "store": store, "release": True})  # pyright: ignore
+
+    result_path: Path = lib.compile_subgraph(tcode_model.collect(tmp_path / "fullmap.redb"))  # pyright: ignore
+    result: pl.DataFrame = pl.read_parquet(result_path)
+    looked_up: set[str] = set(calls[0])
+
+    assert result.height == 1
+    assert result["subject"].to_list() == ["HGNC:1"]
+    assert result["object"].to_list() == ["MONDO:1"]
     assert "droppedgen" not in looked_up
     assert "droppeddiseas" not in looked_up
 

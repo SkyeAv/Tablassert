@@ -38,6 +38,7 @@ def test_build_kg_help_documents_the_build_mode_flags() -> None:
     text = render_help(["build-kg"])
     assert "Graph YAML" in text
     assert "not_significant" in text  # --release's concrete effect
+    assert "negated: true" in text  # --release also drops negated edges
     assert "five rows" in text  # --head's sample size
     assert "verbose per-section logging" in text
     assert "[qc]" in text

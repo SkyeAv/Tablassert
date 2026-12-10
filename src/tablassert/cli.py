@@ -949,7 +949,7 @@ def build_kg(
             configs into a single knowledge-graph build (accepted positionally or via
             ``--configuration-file``/``-f``).
         release: Emit release-mode artifacts: a slim, significant-only graph that drops
-            ``not_significant`` edges before resolution (cached under its own ``.release``
+            ``not_significant`` and ``negated: true`` edges before resolution (cached under its own ``.release``
             store, so it never reuses a default build).
         qc: Run quality-control audits and the final study stage over the emitted NDJSON;
             requires the ``[qc]`` extra and exits non-zero when any assertion is violated.

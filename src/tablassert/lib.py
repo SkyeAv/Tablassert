@@ -1452,6 +1452,41 @@ def drop_not_significant(lf: pl.LazyFrame, col: str = "statistical_significance_
     return lf.filter(pl.col(col).cast(pl.String).ne_missing("not_significant"))
 
 
+NEGATED_TRUE_VALUES: tuple[str, ...] = ("true", "t", "yes", "y", "on", "1", "1.0")
+"""Lowercased, stripped spellings of a truthy ``negated`` cell that :func:`drop_negated` drops.
+
+Mirrors the truthy strings Pydantic's lax ``bool`` accepts (what Biolink validation would
+read as ``negated: true``), plus ``1.0`` because a YAML ``encoding: true`` literal arrives as
+the number 1 and a float-typed source column stringifies it as ``1.0``.
+"""
+
+
+def drop_negated(lf: pl.LazyFrame, col: str = "negated") -> pl.LazyFrame:
+    """Drop release-mode edges whose Biolink ``negated`` slot is true.
+
+    Args:
+        lf: Source LazyFrame.
+        col: Negation column name (the Biolink ``Association.negated`` slot).
+
+    Returns:
+        LazyFrame with negated edges removed.
+
+    Notes:
+        Only filters when the column exists; no-op for sections that never set
+        ``negated``. A negated edge asserts the relationship does NOT hold, so a
+        release graph of positive assertions must not ship it. The cell is cast to a
+        stripped lowercase string and matched against :data:`NEGATED_TRUE_VALUES`, so a
+        Boolean column, a literal ``1`` and text cells (``TRUE``, ``yes``) all behave the
+        same. False, null and unrecognized cells are kept: only an explicit true drops
+        an edge.
+    """
+    names: list[str] = lf.collect_schema().names()
+    if col not in names:
+        return lf
+    truthy: pl.Expr = pl.col(col).cast(pl.String).str.strip_chars().str.to_lowercase().is_in(NEGATED_TRUE_VALUES)
+    return lf.filter(truthy.not_().fill_null(True))
+
+
 def drop_zero_effect_size(lf: pl.LazyFrame, col: str = "effect_size") -> pl.LazyFrame:
     """Drop release-mode edges whose effect size is exactly zero.
 
@@ -1719,6 +1754,7 @@ class Tcode(Section):
             # Drop insignificant rows before they ever reach the expensive fullmap resolution below.
             (sig, ()),
             (drop_not_significant, ()) if self.release else None,
+            (drop_negated, ()) if self.release else None,
             (drop_zero_effect_size, ()) if self.release else None,
             (drop_low_number_of_cases, ()) if self.release and self.statement.predicate == "applied_to_treat" else None,
         ]
@@ -1965,6 +2001,7 @@ PHASE_OF: dict[Callable, str] = {
     split_list: "encode",
     sig: "significance",
     drop_not_significant: "significance",
+    drop_negated: "significance",
     drop_zero_effect_size: "significance",
     drop_low_number_of_cases: "significance",
     format_numeric: "finalize",

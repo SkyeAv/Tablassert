@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+### Added
+
+- **`--release` drops negated edges.** A new `drop_negated` release filter removes rows whose Biolink `negated` slot is true (Boolean `true`, the number `1`, or text such as `TRUE` / `yes` / `1`) before entity resolution, alongside the `not_significant` filter, so a release graph carries only positive assertions. False, null, and unrecognized values are kept, sections without a `negated` column are untouched, and default builds are unchanged.
+
 ## 23.0.1 - 2026-12-09
 
 ### Changed
