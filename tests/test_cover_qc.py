@@ -17,7 +17,13 @@ import pytest
 import tablassert.qc as qc
 from tablassert.errors import QcRuntimeMissingError
 
-HF_REPO: str = "RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2025-01-23"
+HF_REPO: str = "RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2026-07-22"
+
+
+def test_hf_repo_and_cache_dir_pin_the_babel_2026_07_22_checkpoint() -> None:
+    """The repo id and its cache dir move together so old caches are never reused."""
+    assert qc.HF_REPO == HF_REPO
+    assert qc.MODEL.name == "sapbert-babel-v2026-07-22"
 
 
 class FakeModel:
