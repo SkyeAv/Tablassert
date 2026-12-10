@@ -1419,7 +1419,7 @@
 <p>Install Tablassert's Python API, then add the <code>[cli]</code> extra to use the <code>tablassert</code> command and any of the <code>rt</code> / <code>aria2</code> / <code>qc</code> / <code>log</code> extras that match how you will use it (runtime compatibility, accelerated fullmap downloads, auditing mappings, or loguru-backed logging).</p>
 <h2 id="prerequisites">Prerequisites<a class="headerlink" href="#prerequisites" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Python 3.11 or higher</strong>: Tablassert requires Python 3.11+ for compatibility with modern tooling</li>
+<li><strong>Python 3.11 or higher</strong>: Tablassert requires Python 3.11+ for compatibility with modern tooling. CPython 3.15 is supported for the core pipeline and tested in CI; the optional <code>qc</code> extra depends on scientific packages that may not yet publish Python 3.15 wheels</li>
 <li><strong>UV package manager</strong>: Recommended for fast, reliable dependency management</li>
 </ul>
 <h3 id="installing-uv">Installing UV<a class="headerlink" href="#installing-uv" title="Permanent link">&para;</a></h3>
