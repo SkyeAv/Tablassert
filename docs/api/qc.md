@@ -142,17 +142,17 @@ costly stage of the cascade.
 
 ### SapBERT Model
 
-**Model:** `RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2025-01-23`
+**Model:** `RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2026-07-22` (`qc.HF_REPO`)
 
-**Backend:** [sentence-transformers](https://www.sbert.net/) (PyTorch). Embeddings are compared with scikit-learn's `cosine_similarity`. SapBERT's self-alignment pretraining pulls synonym pairs together in embedding space; this checkpoint is RENCI's fine-tune of `cambridgeltl/SapBERT-from-PubMedBERT-fulltext` on synonym pairs sampled from NCATS Translator Babel identifier cliques, so its training signal matches this stage's task, deciding whether two names denote the same entity. The 0.5 threshold was carried over from the earlier BioBERT gate and has not been re-tuned for SapBERT's score distribution.
+**Backend:** [sentence-transformers](https://www.sbert.net/) (PyTorch). Embeddings are compared with scikit-learn's `cosine_similarity`. SapBERT's self-alignment pretraining pulls synonym pairs together in embedding space; this checkpoint is RENCI's fine-tune of `cambridgeltl/SapBERT-from-PubMedBERT-fulltext` on synonym pairs sampled from NCATS Translator Babel identifier cliques (Babel release 2026-07-22), so its training signal matches this stage's task, deciding whether two names denote the same entity. The 0.5 threshold was carried over from the earlier BioBERT gate and has not been re-tuned for SapBERT's score distribution.
 
 **Lazy-loaded** on the first `fullmap_audit()` call that reaches the embedding stage via `get_sapbert()`, then cached globally for the lifetime of the process.
 
 ### Model Caching
 
-`get_sapbert()` loads the model from the local cache when present; otherwise it downloads `RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2025-01-23` and saves it for future runs.
+`get_sapbert()` loads the model from the local cache when present; otherwise it downloads `RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2026-07-22` and saves it for future runs.
 
-**Cache location:** `.tablassert/sapbert-babel/` on disk (`qc.MODEL`); the loaded model object is also cached in memory for the lifetime of the process. Existing `.tablassert/sapbert/` directories hold the previous base checkpoint and are stale; they can be deleted.
+**Cache location:** `.tablassert/sapbert-babel-v2026-07-22/` on disk (`qc.MODEL`); the loaded model object is also cached in memory for the lifetime of the process. Existing `.tablassert/sapbert-babel/` (Babel 2025-01-23 checkpoint) and `.tablassert/sapbert/` (base checkpoint) directories are stale; they can be deleted.
 
 ### Example Usage
 

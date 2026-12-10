@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+### Changed
+
+- **The QC embedding stage runs the Babel 2026-07-22 SapBERT checkpoint.** Stage 4 moves from `RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2025-01-23` to `RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2026-07-22`, RENCI's refresh of the same fine-tune trained on synonym pairs from Babel release 2026-07-22 (training code `RENCI-NER/sapbert` v1.0.1). The repo id is now a single constant, `qc.HF_REPO`, and the cache dir moves `.tablassert/sapbert-babel/` to `.tablassert/sapbert-babel-v2026-07-22/` so existing installs re-download instead of serving the old checkpoint; stale `.tablassert/sapbert-babel/` directories can be deleted. Architecture and 768-dim output are unchanged; `qc.SIMILARITY_THRESHOLD` stays at `0.5`, so reject rates may shift slightly with the new score distribution.
+
 ## 24.0.0 - 2026-12-10
 
 ### Breaking Changes
