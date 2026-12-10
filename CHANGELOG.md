@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file.
 ### Changed
 
 - **BREAKING: `fastexcel` moved from core dependencies to the optional `[excel]` extra.** `lib.excel()` preflights `extras.require("excel", required_by="Excel input")` before `pl.read_excel()` when `engine == "calamine"`, raising `MissingExtraError` with install commands instead of failing inside Polars; explicit non-calamine engines such as `openpyxl` remain usable without `[excel]`. ([#300](https://github.com/SkyeAv/Tablassert/issues/300))
+- **The QC embedding stage runs the Babel 2026-07-22 SapBERT checkpoint.** Stage 4 moves from `RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2025-01-23` to `RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2026-07-22`, RENCI's refresh of the same fine-tune trained on synonym pairs from Babel release 2026-07-22 (training code `RENCI-NER/sapbert` v1.0.1). The repo id is now a single constant, `qc.HF_REPO`, and the cache dir moves `.tablassert/sapbert-babel/` to `.tablassert/sapbert-babel-v2026-07-22/` so existing installs re-download instead of serving the old checkpoint; stale `.tablassert/sapbert-babel/` directories can be deleted. Architecture and 768-dim output are unchanged; `qc.SIMILARITY_THRESHOLD` stays at `0.5`, so reject rates may shift slightly with the new score distribution.
 
 ## 24.0.0 - 2026-12-10
 

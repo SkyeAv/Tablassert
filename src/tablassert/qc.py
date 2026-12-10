@@ -22,9 +22,13 @@ from tablassert.utils import BASE
 
 logger = cat("QC")
 
+# Hugging Face repo for the Stage 4 checkpoint: RENCI's SapBERT fine-tune on
+# synonym pairs from Babel release 2026-07-22.
+HF_REPO: str = "RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2026-07-22"
+
 # Cache dir is keyed to the model: swapping HF repos must move the dir, or
 # existing installs would silently keep serving the previous checkpoint.
-MODEL: Path = BASE / "sapbert-babel"
+MODEL: Path = BASE / "sapbert-babel-v2026-07-22"
 
 # Pass threshold for the SapBERT cosine-similarity stage. Carried over from the
 # BioBERT gate; synonym-alignment fine-tuning shifts true synonym pairs upward,
@@ -105,8 +109,7 @@ def get_sapbert() -> object:
     """Lazy-load and memoize the SapBERT sentence-transformer (``functools.cache``).
 
     Loads from the local cache at ``MODEL`` when present; otherwise downloads
-    ``RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2025-01-23`` and
-    saves it for future runs.
+    ``HF_REPO`` and saves it for future runs.
 
     Returns:
         The memoized ``SentenceTransformer`` instance.
@@ -118,9 +121,7 @@ def get_sapbert() -> object:
         if MODEL.exists():
             model: object = sentence_transformers.SentenceTransformer(str(MODEL))  # pyright: ignore
         else:
-            model = sentence_transformers.SentenceTransformer(  # pyright: ignore
-                "RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2025-01-23"
-            )
+            model = sentence_transformers.SentenceTransformer(HF_REPO)  # pyright: ignore
             MODEL.mkdir(parents=True, exist_ok=True)
             model.save(MODEL)  # pyright: ignore
     except ImportError as exc:

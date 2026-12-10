@@ -12,7 +12,7 @@ The single parent working directory. All runtime artifacts live beneath it.
 
 Intermediate parquet storage for compiled subgraphs (`.tablassert/store/`). Created on import.
 
-The log directory (`log.LOGASSERT`, `.tablassert/log/`) holding the loguru sink file `.tablassert/log/tablassert.log` when the `log` extra is installed, and the cached SapBERT model (`qc.MODEL`, `.tablassert/sapbert-babel/`) are likewise derived from `BASE`.
+The log directory (`log.LOGASSERT`, `.tablassert/log/`) holding the loguru sink file `.tablassert/log/tablassert.log` when the `log` extra is installed, and the cached SapBERT model (`qc.MODEL`, `.tablassert/sapbert-babel-v2026-07-22/`) are likewise derived from `BASE`.
 
 ## mkhash()
 
