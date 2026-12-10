@@ -285,6 +285,7 @@ OP_COST: dict[Callable, int] = {
     # Significance: sig computes the qualifier; the drop_* ops are single lazy filters.
     lib.sig: 2,
     lib.drop_not_significant: 1,
+    lib.drop_negated: 1,
     lib.drop_zero_effect_size: 1,
     lib.drop_low_number_of_cases: 1,
     # NLP normalization and trim are cheap lazy column ops.
