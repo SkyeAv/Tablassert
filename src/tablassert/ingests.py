@@ -5,7 +5,10 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from yaml import CSafeLoader
+
+# PyYAML does not provide libyaml wheels for every new interpreter. Both loaders
+# reject unsafe Python object construction; prefer the C implementation when available.
+SAFE_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 def fastmerge(a: list[Any] | dict[str, Any], b: list[Any] | dict[str, Any]) -> Any:
@@ -52,10 +55,9 @@ def from_yaml(p: Path) -> object:
         Parsed YAML content (typically a ``dict``).
     """
     with p.open("r") as f:
-        # CSafeLoader (not CLoader): config files may be untrusted, and CLoader honors
-        # tags like !!python/object/apply that construct arbitrary Python objects -> RCE.
-        # CSafeLoader keeps libyaml's C speed while refusing unsafe object construction.
-        return yaml.load(f, Loader=CSafeLoader)
+        # Config files may be untrusted. SAFE_YAML_LOADER prefers CSafeLoader (not the
+        # unsafe CLoader) and falls back to SafeLoader when libyaml is unavailable.
+        return yaml.load(f, Loader=SAFE_YAML_LOADER)
 
 
 class _IndentedSafeDumper(yaml.SafeDumper):

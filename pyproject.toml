@@ -37,6 +37,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Rust",
     "Framework :: Pydantic :: 2",
@@ -116,11 +117,10 @@ docs = [
     "mkdocs>=1.6.1",
     "mkdocs-material>=9.6.0",
 ]
-# The EXACT set both CI Python jobs install. Keeping `python-type` and `python-test` on one
-# identical sync is deliberate: `astral-sh/setup-uv` keys its cache on the lockfile, so jobs
-# with different dependency sets race to save a cache the others then restore and miss on.
-# One shared set means one genuinely warm cache. Excludes docs/pre-commit/ruff, which no CI
-# job that syncs needs (lint runs ruff standalone; docs uses `--group docs`).
+# The EXACT set both QC-enabled CI Python jobs install. Keeping `python-type` and `python-test` on one
+# identical sync gives them one genuinely warm cache. The separate Python 3.15 core job overrides
+# SYNC_ARGS because the QC native stack lacks 3.15 wheels. Excludes docs/pre-commit/ruff, which no
+# CI job that syncs needs (lint runs ruff standalone; docs uses `--group docs`).
 ci = [
     { include-group = "test" },
     { include-group = "typecheck" },

@@ -4,8 +4,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from yaml.constructor import ConstructorError
 
+import tablassert.ingests as ingests
 from tablassert.ingests import fastmerge, from_yaml, to_sections
 
 
@@ -74,13 +76,13 @@ def test_from_yaml_reads_file(fixtures_path: Path) -> None:
 
 
 def test_from_yaml_rejects_unsafe_python_tag(tmp_path: Path) -> None:
-    """from_yaml uses CSafeLoader, so unsafe Python object tags are NOT executed.
+    """from_yaml uses a safe loader, so unsafe Python object tags are NOT executed.
 
     WHY: config files may be untrusted. The old ``CLoader`` honored tags like
     ``!!python/object/apply:os.system``, constructing arbitrary Python objects and
-    executing code on load (RCE). ``CSafeLoader`` keeps libyaml's C speed but refuses
-    to construct unknown/unsafe tags, raising ``ConstructorError`` instead — so a
-    malicious config is rejected loudly and its payload never runs.
+    executing code on load (RCE). The preferred ``CSafeLoader`` and pure-Python
+    ``SafeLoader`` fallback both reject unknown or unsafe tags with
+    ``ConstructorError``, so a malicious config never runs its payload.
     """
     marker: Path = tmp_path / "pwned.txt"
     malicious: Path = tmp_path / "malicious.yaml"
@@ -89,6 +91,18 @@ def test_from_yaml_rejects_unsafe_python_tag(tmp_path: Path) -> None:
     with pytest.raises(ConstructorError):
         from_yaml(malicious)
     assert not marker.exists()  # the tagged command was never executed
+
+
+def test_from_yaml_pure_python_safe_loader_rejects_unsafe_python_tag(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The no-libyaml fallback rejects unsafe tags without executing their payload."""
+    monkeypatch.setattr(ingests, "SAFE_YAML_LOADER", yaml.SafeLoader)
+    marker: Path = tmp_path / "pwned.txt"
+    malicious: Path = tmp_path / "malicious.yaml"
+    malicious.write_text(f'exploit: !!python/object/apply:os.system ["touch {marker}"]\n')
+
+    with pytest.raises(ConstructorError):
+        from_yaml(malicious)
+    assert not marker.exists()
 
 
 def test_to_sections_expands_template(fixtures_path: Path) -> None:
