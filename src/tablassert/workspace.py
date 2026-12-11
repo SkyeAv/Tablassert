@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
+import errno
+import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TypeAlias
@@ -125,11 +129,22 @@ def _shared_children(source: Path) -> tuple[Path, ...]:
     return tuple(sorted(source.iterdir(), key=lambda path: path.name))
 
 
+def _validate_destination_components(base: Path, destination: Path) -> None:
+    """Reject symlinks between the resolved workspace root and a destination."""
+    candidate: Path = base
+    for part in destination.relative_to(base).parts:
+        candidate = candidate / part
+        if candidate.is_symlink():
+            raise _workspace_error(f"workspace destination contains a symlinked component: {candidate}", "workspace-destination-conflict")
+
+
 def _filesystem_id(path: Path) -> int:
-    """Return the device for a path or its nearest existing destination ancestor."""
+    """Return a destination device's id after validating its nearest existing ancestor."""
     candidate: Path = path
     while not candidate.exists() and candidate.parent != candidate:
         candidate = candidate.parent
+    if not candidate.is_dir():
+        raise _workspace_error(f"workspace destination ancestor is not a directory: {candidate}", "workspace-destination-conflict")
     return candidate.stat().st_dev
 
 
@@ -186,6 +201,7 @@ def build_migration_plan(source: Path = Path(".tablassert"), project: str | None
 
     seen: set[Path] = set()
     for move in moves:
+        _validate_destination_components(base_path, move.destination)
         if move.destination in seen or move.destination.exists() or move.destination.is_symlink():
             raise _workspace_error(f"workspace destination already exists: {move.destination}", "workspace-destination-conflict")
         seen.add(move.destination)
@@ -200,15 +216,50 @@ def build_migration_plan(source: Path = Path(".tablassert"), project: str | None
     return MigrationPlan(source_path, base_path, project_name, ordered_moves, ordered_cleanup)
 
 
+def _rename_noreplace(source: Path, destination: Path) -> None:
+    """Atomically rename a file or directory without replacing the destination.
+
+    Linux ``renameat2`` and macOS ``renameatx_np`` provide the same no-replace
+    guarantee for both file types. Unsupported platforms fail loudly rather than
+    falling back to ``Path.rename``, whose POSIX behavior can replace a file.
+    """
+    libc = ctypes.CDLL(None, use_errno=True)
+    source_bytes: bytes = os.fsencode(source)
+    destination_bytes: bytes = os.fsencode(destination)
+    try:
+        if sys.platform == "darwin":
+            rename = libc.renameatx_np
+            rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+            rename.restype = ctypes.c_int
+            result: int = rename(-2, source_bytes, -2, destination_bytes, 0x4)  # AT_FDCWD, RENAME_EXCL
+        elif sys.platform == "linux":
+            rename = libc.renameat2
+            rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+            rename.restype = ctypes.c_int
+            result = rename(-100, source_bytes, -100, destination_bytes, 1)  # AT_FDCWD, RENAME_NOREPLACE
+        else:
+            raise OSError(errno.ENOTSUP, f"atomic no-replace rename is unsupported on {sys.platform}")
+    except AttributeError as exc:
+        raise OSError(errno.ENOTSUP, f"atomic no-replace rename is unavailable on {sys.platform}") from exc
+    if result != 0:
+        error_number: int = ctypes.get_errno()
+        raise OSError(error_number, os.strerror(error_number), str(source), None, str(destination))
+
+
 def execute_migration(plan: MigrationPlan) -> None:
     """Execute a preflighted plan, rejecting new conflicts and reporting OS failures."""
     initialize_workspace(plan.base)
     for move in plan.moves:
+        # This recheck narrows the parent-symlink race; the native operation's atomic
+        # no-replace guarantee covers the final component, not concurrent parent swaps.
+        _validate_destination_components(plan.base, move.destination)
         if move.destination.exists() or move.destination.is_symlink():
             raise _workspace_error(f"workspace destination appeared before move: {move.destination}", "workspace-destination-conflict")
-        move.destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
-            move.source.rename(move.destination)
+            move.destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            _rename_noreplace(move.source, move.destination)
+        except FileExistsError as exc:
+            raise _workspace_error(f"workspace destination appeared during move: {move.destination}", "workspace-destination-conflict") from exc
         except OSError as exc:
             raise _workspace_error(f"could not move {move.source} to {move.destination}: {exc}", "workspace-move-failed") from exc
     for directory in plan.cleanup:

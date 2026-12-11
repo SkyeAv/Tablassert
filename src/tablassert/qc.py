@@ -121,7 +121,9 @@ def get_sapbert() -> object:
             model = sentence_transformers.SentenceTransformer(  # pyright: ignore
                 "RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2025-01-23"
             )
-            MODEL.mkdir(parents=True, exist_ok=True)
+            MODEL.parent.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            MODEL.parent.mkdir(mode=0o700, exist_ok=True)
+            MODEL.mkdir(mode=0o700, exist_ok=True)
             model.save(MODEL)  # pyright: ignore
     except ImportError as exc:
         raise QcRuntimeMissingError(extras.missing("qc")) from exc

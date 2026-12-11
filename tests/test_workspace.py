@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -402,6 +403,41 @@ def test_migration_rejects_cross_device_moves_before_execution(tmp_path: Path, m
     assert not (tmp_path / "global").exists()
 
 
+def test_migration_rejects_non_directory_destination_ancestor_during_preflight(tmp_path: Path) -> None:
+    """A file where the project archive directory belongs blocks the whole plan.
+
+    WHY: accepting the ancestor's device would let earlier shared moves execute before
+    project parent creation fails, violating the all-destinations-preflighted contract.
+    """
+    source: Path = tmp_path / "demo" / ".tablassert"
+    _seed_local_workspace(source)
+    base: Path = tmp_path / "global"
+    (base / "projects").mkdir(parents=True)
+    (base / "projects" / "demo").write_text("not a directory")
+    with pytest.raises(TablassertError) as excinfo:
+        workspace.build_migration_plan(source, base=base)
+    assert excinfo.value.code == "workspace-destination-conflict"
+    assert (source / "store" / "section.parquet").is_file()
+
+
+@pytest.mark.parametrize("container", ["store", "projects/demo"])
+def test_migration_rejects_symlinked_destination_components(tmp_path: Path, container: str) -> None:
+    """Destination containers may not redirect migrated artifacts outside the workspace."""
+    source: Path = tmp_path / "demo" / ".tablassert"
+    _seed_local_workspace(source)
+    base: Path = tmp_path / "global"
+    linked: Path = base / container
+    linked.parent.mkdir(parents=True, exist_ok=True)
+    outside: Path = tmp_path / "outside"
+    outside.mkdir()
+    linked.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(TablassertError) as excinfo:
+        workspace.build_migration_plan(source, base=base)
+    assert excinfo.value.code == "workspace-destination-conflict"
+    assert str(linked) in str(excinfo.value)
+    assert not any(outside.iterdir())
+
+
 def test_execute_rejects_destination_that_appears_after_preflight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A destination created after planning is still never overwritten.
 
@@ -432,6 +468,65 @@ def test_execute_rejects_destination_that_appears_after_preflight(tmp_path: Path
     assert plan.moves[0].destination.read_bytes() == b"existing destination"
 
 
+def test_darwin_rename_uses_native_excl_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    """macOS receives RENAME_EXCL=0x4, not Linux's RENAME_NOREPLACE=0x1."""
+
+    class FakeRename:
+        def __init__(self) -> None:
+            self.calls: list[tuple[object, ...]] = []
+            self.argtypes: list[object] = []
+            self.restype: object = None
+
+        def __call__(self, *args: object) -> int:
+            self.calls.append(args)
+            return 0
+
+    rename: FakeRename = FakeRename()
+    monkeypatch.setattr(workspace.sys, "platform", "darwin")
+    monkeypatch.setattr(workspace.ctypes, "CDLL", lambda *args, **kwargs: SimpleNamespace(renameatx_np=rename))
+    workspace._rename_noreplace(Path("source"), Path("destination"))
+    assert rename.calls == [(-2, b"source", -2, b"destination", 0x4)]
+
+
+@pytest.mark.parametrize("source_kind", ["file", "directory"])
+def test_execute_atomic_no_replace_preserves_concurrent_destination(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source_kind: str) -> None:
+    """A destination created between the final check and rename is never replaced.
+
+    WHY: the execution-boundary existence check cannot close a concurrent-writer race;
+    the native no-replace rename must reject both file and directory collisions atomically.
+    """
+    source: Path = tmp_path / ".tablassert"
+    if source_kind == "file":
+        (source / "store").mkdir(parents=True)
+        artifact: Path = source / "store" / "section.parquet"
+        artifact.write_bytes(b"source")
+    else:
+        artifact = source / "experiment"
+        artifact.mkdir(parents=True)
+        (artifact / "result.json").write_text("source")
+    plan: workspace.MigrationPlan = workspace.build_migration_plan(source, base=tmp_path / "global")
+    move: workspace.Move = plan.moves[0]
+    real_rename = workspace._rename_noreplace
+
+    def create_conflict_then_rename(source_path: Path, destination_path: Path) -> None:
+        if source_kind == "file":
+            destination_path.write_bytes(b"existing destination")
+        else:
+            destination_path.mkdir()
+            (destination_path / "existing.json").write_text("existing destination")
+        real_rename(source_path, destination_path)
+
+    monkeypatch.setattr(workspace, "_rename_noreplace", create_conflict_then_rename)
+    with pytest.raises(TablassertError) as excinfo:
+        workspace.execute_migration(plan)
+    assert excinfo.value.code == "workspace-destination-conflict"
+    assert artifact.exists()
+    if source_kind == "file":
+        assert move.destination.read_bytes() == b"existing destination"
+    else:
+        assert (move.destination / "existing.json").read_text() == "existing destination"
+
+
 def test_execute_reports_rename_failure_with_both_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An OS rename failure names its source and destination with a stable code.
 
@@ -443,10 +538,10 @@ def test_execute_reports_rename_failure_with_both_paths(tmp_path: Path, monkeypa
     (source / "store" / "section.parquet").write_bytes(b"parquet")
     plan: workspace.MigrationPlan = workspace.build_migration_plan(source, base=tmp_path / "global")
 
-    def fail_rename(self: Path, target: Path) -> Path:
+    def fail_rename(source_path: Path, destination_path: Path) -> None:
         raise OSError("injected rename failure")
 
-    monkeypatch.setattr(Path, "rename", fail_rename)
+    monkeypatch.setattr(workspace, "_rename_noreplace", fail_rename)
     with pytest.raises(TablassertError) as excinfo:
         workspace.execute_migration(plan)
     assert excinfo.value.code == "workspace-move-failed"

@@ -9,6 +9,7 @@ model is ever downloaded.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -69,18 +70,23 @@ def test_get_sapbert_loads_from_local_cache(monkeypatch: pytest.MonkeyPatch, tmp
 
 
 def test_get_sapbert_downloads_and_saves_when_cache_missing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """When ``MODEL`` is absent, download from HF, mkdir the cache, and save."""
-    model_dir: Path = tmp_path / "sapbert"
+    """A cold download creates the workspace, models container, and model privately."""
+    model_dir: Path = tmp_path / "global" / "models" / "sapbert"
     assert not model_dir.exists()
     fake: FakeSentenceTransformers = FakeSentenceTransformers()
     monkeypatch.setattr(qc, "MODEL", model_dir)
     monkeypatch.setattr(qc, "sentence_transformers", fake)
-
-    result: object = qc.get_sapbert()
+    old_umask: int = os.umask(0o022)
+    try:
+        result: object = qc.get_sapbert()
+    finally:
+        os.umask(old_umask)
 
     assert result is fake.model
     assert fake.calls == [HF_REPO]  # downloaded the canonical model, not a local path
-    assert model_dir.is_dir()  # MODEL.mkdir(parents=True, exist_ok=True) ran
+    assert model_dir.is_dir()
+    for directory in (model_dir.parents[1], model_dir.parent, model_dir):
+        assert directory.stat().st_mode & 0o777 == 0o700
     assert fake.model.saved_to == [model_dir]  # model.save(MODEL) ran
 
 

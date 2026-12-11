@@ -64,6 +64,8 @@ def section_store_key(
 
 For a section with a local source, the key combines the section configuration digest with the source content digest and hashes the result into one 16-character xxh64 value. Callers may provide a precomputed `content_digest` to avoid rereading the file; otherwise `local` is passed to `file_content_hash`. If neither is provided, the function returns the section's plain `mkhash` value. The build pipeline uses the content-aware form for local sources, so changing one source invalidates the cached parquet for each section that reads it without invalidating sections backed by unchanged sources.
 
+Before applying this formula, the build pipeline combines the section with its resolved fullmap path and file generation (`mtime_ns` and size), graph infores, QC thresholds, and canonically ordered QC aliases. These graph-dependent inputs prevent projects from sharing parquet with incompatible entity resolution, provenance, or QC results.
+
 The key formula is `mkhash(f"{mkhash(section)}:{content_digest}")`. Build-mode flags add their own filename suffixes (`.head`, `.release`, `.qc`, or `.linkouts`, concatenated when several are active) before the `.parquet` extension; they do not change the digest formula.
 
 ---

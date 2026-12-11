@@ -155,7 +155,7 @@ export TABLASSERT_HOME=/absolute/path/to/tablassert
 parquet lives in `store/`, logs in `log/`, and the QC model in `models/sapbert-babel/`; migrated
 project-specific artifacts live in `projects/`. Use
 `tablassert migrate-workspace .tablassert --dry-run` to inspect moving a legacy local workspace,
-then run the command without `--dry-run`. See the [CLI workspace command](cli.md#workspace) for
+then run the command without `--dry-run`. See the [CLI migration command](cli.md#migrate-workspace) for
 the no-overwrite and same-filesystem rules.
 
 ## Troubleshooting
