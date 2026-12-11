@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
 import sys
 import tomllib
 from collections.abc import Iterator
@@ -51,17 +52,21 @@ def test_loguru_sink_is_created_on_first_message(monkeypatch: pytest.MonkeyPatch
     WHY: CLI imports must not create the global log directory. Loguru's ``delay=True``
     keeps the file closed, and the filter creates its directory only when a record arrives.
     """
-    monkeypatch.setattr(tablassert_utils, "BASE", tmp_path)
+    base: Path = tmp_path / "global"
+    monkeypatch.setattr(tablassert_utils, "BASE", base)
+    old_umask: int = os.umask(0o022)
     module = importlib.reload(tablassert_log)
     try:
         assert not module.LOGASSERT.exists()
         assert not module._LOG_FILE.exists()
         module.logger.info("lazy sink message")
         module.logger.complete()
+        assert base.stat().st_mode & 0o777 == 0o700
         assert module.LOGASSERT.is_dir()
         assert module.LOGASSERT.stat().st_mode & 0o777 == 0o700
         assert "lazy sink message" in module._LOG_FILE.read_text(encoding="utf-8")
     finally:
+        os.umask(old_umask)
         monkeypatch.undo()
         importlib.reload(tablassert_log)
 

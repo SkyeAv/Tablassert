@@ -30,7 +30,7 @@ from typing import Any
 import polars as pl
 import pytest
 
-from tablassert import fullmap, lib, rs, runcache
+from tablassert import fullmap, lib, rs, runcache, utils
 from tablassert.cli import build_pipeline
 from tablassert.ingests import to_yaml
 from tablassert.progress import PipelineProgress
@@ -518,3 +518,28 @@ def test_cache_directory_deleted_when_a_section_raises(tmp_path: Path, monkeypat
     assert len(summaries) == 1
     assert summaries[0].stores >= 1
     assert not directories[0].exists()
+
+
+def test_build_creates_and_reuses_global_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rig_factory: Any) -> None:
+    """The real build path creates the global store on demand and quick-exits on reuse."""
+    global_store: Path = tmp_path / "global" / "store"
+    monkeypatch.setattr(utils, "STORE", global_store)
+    table: Path = _write_inputs(tmp_path / "inputs", [("a", "PMC0000001")])
+    run: Path = tmp_path / "run"
+    run.mkdir()
+    monkeypatch.chdir(run)
+    graph: Path = _write_graph(run, table, rig_factory, "GLOBAL_STORE_KG")
+
+    build_pipeline(graph, PipelineProgress(total_stages=6))
+    stores: list[Path] = list(global_store.glob("*.parquet"))
+    assert len(stores) == 1
+    assert global_store.stat().st_mode & 0o777 == 0o700
+    assert global_store.parent.stat().st_mode & 0o777 == 0o700
+    assert not (run / ".tablassert").exists()
+
+    def unexpected_compile(tcode: Ops, **kwargs: Any) -> Path:
+        raise AssertionError("a warm global store must skip subgraph compilation")
+
+    monkeypatch.setattr(lib, "compile_subgraph", unexpected_compile)
+    build_pipeline(graph, PipelineProgress(total_stages=6))
+    assert (run / "GLOBAL_STORE_KG_1.0.0.edges.ndjson").is_file()

@@ -134,8 +134,9 @@ tablassert migrate-workspace .tablassert --project million-kg
 ```
 
 Entries under `store/`, `log/`, and `models/` move into the corresponding shared global directories.
-A legacy `sapbert-babel/` directory moves to `models/sapbert-babel/`. Every other entry is preserved
-under `projects/NAME/`, unchanged, so experiment outputs and agent state stay separated from caches.
+Legacy `sapbert-babel/` and `sapbert-babel-v2026-07-22/` directories move to matching `models/`
+directories. Every other entry is preserved under `projects/NAME/`, unchanged, so experiment outputs
+and agent state stay separated from caches.
 
 All destinations are preflighted before the first rename. Any existing destination, including a
 broken symlink, aborts the migration with `workspace-destination-conflict` and moves nothing. The
@@ -422,7 +423,7 @@ Run it after changing an override to inspect where subsequent builds will write.
 | --- | --- |
 | `store/` | Shared content-addressed compiled-subgraph parquet cache; disposable, rebuilt from configs when absent |
 | `log/` | Shared rotating `tablassert.log` files when the `[log]` extra is installed |
-| `models/sapbert-babel/` | Shared downloaded QC model checkpoint |
+| `models/sapbert-babel-v2026-07-22/` | Shared downloaded QC model checkpoint |
 | `projects/NAME/` | Project-specific experiment outputs, agent state, and other migrated artifacts; not managed as cache |
 
 Set an override for an entire shell session:

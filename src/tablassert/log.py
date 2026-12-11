@@ -59,7 +59,8 @@ else:
     logger.remove()
 
     def _ensure_log_directory(record: Any) -> bool:
-        LOGASSERT.mkdir(mode=0o700, parents=True, exist_ok=True)
+        BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        LOGASSERT.mkdir(mode=0o700, exist_ok=True)
         return True
 
     # delay=True plus the filter keeps import side-effect free: Loguru opens a file

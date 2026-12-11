@@ -122,7 +122,9 @@ def get_sapbert() -> object:
             model: object = sentence_transformers.SentenceTransformer(str(MODEL))  # pyright: ignore
         else:
             model = sentence_transformers.SentenceTransformer(HF_REPO)  # pyright: ignore
-            MODEL.mkdir(parents=True, exist_ok=True)
+            MODEL.parent.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            MODEL.parent.mkdir(mode=0o700, exist_ok=True)
+            MODEL.mkdir(mode=0o700, exist_ok=True)
             model.save(MODEL)  # pyright: ignore
     except ImportError as exc:
         raise QcRuntimeMissingError(extras.missing("qc")) from exc
