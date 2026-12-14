@@ -1416,7 +1416,7 @@
 
 
 <h1 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h1>
-<p>Install Tablassert's Python API, then add the <code>[cli]</code> extra to use the <code>tablassert</code> command and any of the <code>rt</code> / <code>aria2</code> / <code>qc</code> / <code>log</code> extras that match how you will use it (runtime compatibility, accelerated fullmap downloads, auditing mappings, or loguru-backed logging).</p>
+<p>Install Tablassert's Python API, then add the <code>[cli]</code> extra to use the <code>tablassert</code> command and any of the <code>rt</code> / <code>aria2</code> / <code>qc</code> / <code>log</code> / <code>excel</code> extras that match how you will use it (runtime compatibility, accelerated fullmap downloads, auditing mappings, loguru-backed logging, or Excel input).</p>
 <h2 id="prerequisites">Prerequisites<a class="headerlink" href="#prerequisites" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Python 3.11 or higher</strong>: Tablassert requires Python 3.11+ for compatibility with modern tooling. CPython 3.15 is supported for the core pipeline and tested in CI; the optional <code>qc</code> extra depends on scientific packages that may not yet publish Python 3.15 wheels</li>
@@ -1470,6 +1470,11 @@
 <td>loguru-backed file/progress logging (rotation, enqueue)</td>
 <td><code>loguru</code></td>
 </tr>
+<tr>
+<td><code>excel</code></td>
+<td>Excel (<code>.xlsx</code>) input via Polars' <code>calamine</code> engine</td>
+<td><code>fastexcel</code></td>
+</tr>
 </tbody>
 </table>
 <p>Install any extra the same way: <code>uv tool install "tablassert[&lt;extra&gt;]"</code> or
@@ -1480,9 +1485,9 @@ Linux and macOS; elsewhere pip builds from the sdist, which needs a Rust toolcha
 <p>The <code>[aria2]</code> extra depends on the PyPI <code>aria2</code> package, which imports as <code>aria2c</code> and bundles a static aria2c binary. Its wheels are available for Linux and Windows only; the extra ships no macOS wheels, and the sdist's build hook fails on macOS, so do not install <code>[aria2]</code> there: <code>build-fullmap</code> falls back to Tablassert's Python downloader.</p>
 <p>The bundled aria2c dependency is GPL-2.0. Tablassert remains Apache-2.0 and does not vendor aria2c, but redistributors who ship the optional extra should review GPL-2.0 obligations.</p>
 </div>
-<p>Excel (<code>.xlsx</code>) input is read through Polars' <code>calamine</code> engine, which ships with the base install
-(<code>fastexcel</code>). Workbooks that calamine cannot parse are rejected with its error; there is no fallback
-engine.</p>
+<p>Excel (<code>.xlsx</code>) input defaults to Polars' <code>calamine</code> engine, which requires the <code>[excel]</code> extra
+(<code>fastexcel</code>). When <code>fastexcel</code> is absent, <code>lib.excel()</code> raises <code>MissingExtraError</code> before calling
+<code>pl.read_excel()</code>. Passing an explicit non-calamine engine such as <code>openpyxl</code> does not require <code>[excel]</code>.</p>
 <h4 id="when-an-extra-is-missing">When an extra is missing<a class="headerlink" href="#when-an-extra-is-missing" title="Permanent link">&para;</a></h4>
 <p>Reaching a feature whose extra was never installed is a normal, recoverable mistake, so Tablassert
 never lets it surface as a bare <code>ModuleNotFoundError</code>. Every one of these paths names the absent
@@ -1517,6 +1522,11 @@ fails, not a failure report):</p>
 <td><code>[aria2]</code></td>
 <td>Before the first download, to pick the downloader: bundled aria2c when the extra is installed, Python downloader otherwise (announced on stderr and logged either way; never a missing-extra failure)</td>
 </tr>
+<tr>
+<td><code>lib.excel()</code></td>
+<td><code>[excel]</code></td>
+<td>Before <code>pl.read_excel()</code> when <code>engine == "calamine"</code> (explicit non-calamine engines such as <code>openpyxl</code> remain independent)</td>
+</tr>
 </tbody>
 </table>
 <p>A partially installed extra names every package it is still missing, so installing them is one step
@@ -1537,7 +1547,7 @@ progress display, honor <code>build-kg --log</code>, or warn about the missing e
 <p>Editable install plus the development tools; needs <code>uv</code> and a Rust toolchain.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/SkyeAv/Tablassert.git
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">cd</span><span class="w"> </span>Tablassert
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>uv<span class="w"> </span>sync<span class="w"> </span>--group<span class="w"> </span>dev<span class="w"> </span>--extra<span class="w"> </span>cli<span class="w"> </span>--extra<span class="w"> </span>qc<span class="w"> </span>--extra<span class="w"> </span>log
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>uv<span class="w"> </span>sync<span class="w"> </span>--group<span class="w"> </span>dev<span class="w"> </span>--extra<span class="w"> </span>cli<span class="w"> </span>--extra<span class="w"> </span>qc<span class="w"> </span>--extra<span class="w"> </span>log<span class="w"> </span>--extra<span class="w"> </span>excel
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>uv<span class="w"> </span>run<span class="w"> </span>maturin<span class="w"> </span>develop<span class="w"> </span>--manifest-path<span class="w"> </span>rust/Cargo.toml
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>uv<span class="w"> </span>run<span class="w"> </span>tablassert<span class="w"> </span>--help
 </code></pre></div>
