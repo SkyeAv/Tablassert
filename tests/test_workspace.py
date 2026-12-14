@@ -61,14 +61,40 @@ def test_workspace_root_ignores_empty_or_relative_xdg_config_home(monkeypatch: p
 
 
 def test_tablassert_home_takes_precedence_and_expands_user(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """TABLASSERT_HOME is the highest-priority workspace override.
+    """TABLASSERT_HOME remains a compatible override above XDG_CONFIG_HOME.
 
-    WHY: test workers, containers, and users with large shared caches need one
-    application-specific override even when their global XDG location is set.
+    WHY: existing test workers, containers, and users with large shared caches must
+    keep working after TABLASSERT_DIR becomes the preferred variable.
     """
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "ignored"))
     monkeypatch.setenv("TABLASSERT_HOME", "~/custom-tablassert")
     assert utils.workspace_root() == Path.home() / "custom-tablassert"
+
+
+def test_tablassert_dir_takes_precedence_over_home_and_xdg(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """TABLASSERT_DIR is the highest-priority workspace override.
+
+    WHY: users need one explicit variable that replaces the ~/.config-based directory
+    even when an older TABLASSERT_HOME or XDG_CONFIG_HOME setting is still exported.
+    """
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("TABLASSERT_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("TABLASSERT_DIR", "~/tablassert-dir")
+    assert utils.workspace_root() == Path.home() / "tablassert-dir"
+
+
+@pytest.mark.parametrize("value", ["", "relative", "./relative", "~tablassert-user-that-does-not-exist-71f34c"])
+def test_tablassert_dir_rejects_empty_or_relative_values(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, value: str) -> None:
+    """An invalid TABLASSERT_DIR fails instead of falling back to TABLASSERT_HOME.
+
+    WHY: falling back would hide a typo and write large artifacts to a different directory.
+    """
+    monkeypatch.setenv("TABLASSERT_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("TABLASSERT_DIR", value)
+    with pytest.raises(TablassertError) as excinfo:
+        utils.workspace_root()
+    assert excinfo.value.code == "workspace-invalid-dir"
+    assert "TABLASSERT_DIR" in str(excinfo.value)
 
 
 @pytest.mark.parametrize("value", ["", "relative", "./relative", "~tablassert-user-that-does-not-exist-71f34c"])
@@ -132,6 +158,7 @@ def test_initialize_workspace_creates_private_layout_and_preserves_readme(
         "log/",
         "models/sapbert-babel-v2026-07-22/",
         "projects/",
+        "TABLASSERT_DIR",
         "TABLASSERT_HOME",
         "XDG_CONFIG_HOME",
         "--dry-run",

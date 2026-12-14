@@ -6,7 +6,7 @@ The `tablassert.utils` module provides the global workspace path constants and a
 
 **`BASE: Path`**: `workspace_root()`
 
-The resolved user-global workspace. The default is `~/.config/tablassert`; an absolute `XDG_CONFIG_HOME` changes the parent, and a non-empty absolute `TABLASSERT_HOME` takes precedence. Importing the module resolves paths but does not create any directory.
+The resolved user-global workspace. The default is `~/.config/tablassert`; an absolute `XDG_CONFIG_HOME` changes the parent, a non-empty absolute `TABLASSERT_HOME` overrides that, and a non-empty absolute `TABLASSERT_DIR` takes precedence over both. Importing the module resolves paths but does not create any directory.
 
 **`STORE: Path`**: `BASE / "store"`
 

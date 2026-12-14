@@ -1686,8 +1686,8 @@ def workspace() -> None:
 
     Creates private ``store/``, ``log/``, ``models/``, and ``projects/`` directories
     plus a README. Existing README content and runtime artifacts are never overwritten.
-    The default root is ``~/.config/tablassert``; absolute ``XDG_CONFIG_HOME`` and
-    higher-priority ``TABLASSERT_HOME`` values can relocate it.
+    The default root is ``~/.config/tablassert``; absolute ``XDG_CONFIG_HOME``,
+    ``TABLASSERT_HOME``, and highest-priority ``TABLASSERT_DIR`` values can relocate it.
     """
     from tablassert.workspace import initialize_workspace
 

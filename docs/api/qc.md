@@ -153,8 +153,8 @@ costly stage of the cascade.
 `get_sapbert()` loads the model from the local cache when present; otherwise it downloads `RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2026-07-22` and saves it for future runs.
 
 **Cache location:** `~/.config/tablassert/models/sapbert-babel-v2026-07-22/` on disk (`qc.MODEL`); the loaded
-model object is also cached in memory for the lifetime of the process. Absolute `XDG_CONFIG_HOME`
-and `TABLASSERT_HOME` values relocate the parent workspace. Legacy local model caches can be moved
+model object is also cached in memory for the lifetime of the process. Absolute `XDG_CONFIG_HOME`,
+`TABLASSERT_HOME`, and `TABLASSERT_DIR` values relocate the parent workspace. Legacy local model caches can be moved
 with `tablassert migrate-workspace .tablassert --dry-run` first, then the same command without
 `--dry-run`. Existing `.tablassert/sapbert-babel/` (Babel 2025-01-23 checkpoint) and
 `.tablassert/sapbert/` (base checkpoint) directories are stale; they can be deleted.
