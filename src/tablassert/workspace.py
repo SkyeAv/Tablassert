@@ -30,6 +30,8 @@ configuration and does not need to be checked into version control.
   disposable cache; Tablassert rebuilds missing entries from graph and table configs.
 - `log/`: shared rotating `tablassert.log` files when the optional `log` extra is installed.
 - `models/sapbert-babel-v2026-07-22/`: the shared downloaded SapBERT checkpoint used by QC.
+- `fullmap/data/fullmap.redb`: the default entity-resolution database and its shard files.
+- `fullmap/downloads/`: default BABEL downloads reused by source fullmap builds.
 - `projects/<name>/`: project-specific experiment outputs, agent state, and other
   artifacts preserved by workspace migration. These are not managed as cache entries.
 
@@ -113,7 +115,7 @@ def initialize_workspace(base: Path | None = None) -> Path:
     if (base_path.exists() and not base_path.is_dir()) or (base_path.is_symlink() and not base_path.is_dir()):
         raise _workspace_error(f"workspace destination is not a directory: {base_path}", "workspace-destination-conflict")
     base_path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for name in (*_SHARED_CONTAINERS, "projects"):
+    for name in (*_SHARED_CONTAINERS, "fullmap", "projects"):
         (base_path / name).mkdir(mode=0o700, exist_ok=True)
     try:
         with (base_path / "README.md").open("x", encoding="utf-8") as readme:

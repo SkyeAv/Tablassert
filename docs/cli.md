@@ -50,8 +50,8 @@ tablassert build-fullmap [ARGS]
 
 | Option | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--output`, `-o` | Path | No | `./fullmap/data/fullmap.redb` | Path to write the redb file (prebuilt extraction or build output) |
-| `--cache`, `-c` | Path | No | `./fullmap/downloads` | Directory for downloaded BABEL files when building from scratch (`classes/`, `synonyms/`) |
+| `--output`, `-o` | Path | No | `<workspace>/fullmap/data/fullmap.redb` | Path to write the redb file (prebuilt extraction or build output) |
+| `--cache`, `-c` | Path | No | `<workspace>/fullmap/downloads` | Directory for downloaded BABEL files when building from scratch (`classes/`, `synonyms/`) |
 | `--babel-version`, `-v` | str | No | `2026jul22` | BABEL snapshot date to fetch (a RENCI stamp, **not** Tablassert's version) |
 | `--force`, `-f` | Flag | No | `False` | Skip the prebuilt download and always rebuild from BABEL outputs |
 
@@ -64,6 +64,9 @@ tablassert build-fullmap --force --output /data/fullmap/fullmap.redb
 pip install "tablassert[aria2]"
 tablassert build-fullmap --output /data/fullmap/fullmap.redb
 ```
+
+`<workspace>` is the [global workspace](#workspace). Existing local fullmaps are not moved;
+pass `--output` to continue using the old path. Graph configs still set `fullmap:` explicitly.
 
 Every one of those invocations produces a database filtered by the checked-in
 `src/tablassert/data/experimental_taxa.yaml` allowlist and records that filter as a
@@ -416,7 +419,7 @@ over both.
 tablassert workspace
 ```
 
-This command has no command-specific flags. It creates private `store/`, `log/`, `models/`, and
+This command has no command-specific flags. It creates private `store/`, `log/`, `models/`, `fullmap/`, and
 `projects/` directories and a README. An existing README or runtime artifact is never overwritten.
 Run it after changing an override to inspect where subsequent builds will write.
 
@@ -425,6 +428,7 @@ Run it after changing an override to inspect where subsequent builds will write.
 | `store/` | Shared content-addressed compiled-subgraph parquet cache; disposable, rebuilt from configs when absent |
 | `log/` | Shared rotating `tablassert.log` files when the `[log]` extra is installed |
 | `models/sapbert-babel-v2026-07-22/` | Shared downloaded QC model checkpoint |
+| `fullmap/` | Default entity-resolution database and BABEL download cache |
 | `projects/NAME/` | Project-specific experiment outputs, agent state, and other migrated artifacts; not managed as cache |
 
 Set an override for an entire shell session:

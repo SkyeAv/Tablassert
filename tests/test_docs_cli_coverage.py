@@ -16,6 +16,7 @@ from typing import Annotated, Any, get_args, get_origin, get_type_hints
 import cyclopts  # pyright: ignore[reportMissingImports]
 
 from tablassert.cli import APP
+from tablassert.utils import BASE
 
 ROOT: Path = Path(__file__).resolve().parent.parent
 DOCS: Path = ROOT / "docs"
@@ -156,6 +157,9 @@ def _documented_default_token(default: object) -> str | None:
     if default is inspect.Signature.empty or default is None or isinstance(default, bool):
         return None
     if isinstance(default, Path):
+        # Workspace defaults vary by environment; require the documented path relative to that root.
+        if default.is_relative_to(BASE):
+            return f"<workspace>/{default.relative_to(BASE).as_posix()}"
         value = default.as_posix()
         if value.startswith(".") or default.is_absolute():
             return value

@@ -46,6 +46,9 @@ BASE: Path = workspace_root()
 STORE: Path = BASE / "store"
 MODELS: Path = BASE / "models"
 PROJECTS: Path = BASE / "projects"
+FULLMAP: Path = BASE / "fullmap"
+FULLMAP_DB: Path = FULLMAP / "data" / "fullmap.redb"
+FULLMAP_DOWNLOADS: Path = FULLMAP / "downloads"
 
 
 def ensure_store() -> Path:
