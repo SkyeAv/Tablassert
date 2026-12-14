@@ -18,6 +18,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- **`build-fullmap --cleanup-downloads` frees disk space after a successful source build.** It removes the BABEL files used by the build, including cache hits, while preserving other cache files and the finished database. Failed source builds keep their downloads for retry.
 - **`TABLASSERT_DIR` overrides the whole Tablassert directory.** A non-empty absolute value after `~` expansion takes precedence over `TABLASSERT_HOME` and `XDG_CONFIG_HOME`; an empty or relative value fails with `workspace-invalid-dir` instead of falling back.
 - **`tablassert workspace` initializes the global runtime layout.** It creates private `store/`, `log/`, `models/`, `fullmap/`, and `projects/` directories plus a README, preserves any existing README or artifact, and prints the resolved root, making environment overrides easy to verify before a build.
 - **`tablassert migrate-workspace` organizes a legacy local workspace.** Shared store, log, and model entries move to their global directories, legacy `sapbert-babel/` and `sapbert-babel-v2026-07-22/` move to matching `models/` directories, and every other entry moves unchanged under `projects/<name>/`. `--dry-run` prints the full plan without filesystem side effects; conflicts, unsafe source or project paths, nested source and destination roots, cross-device moves, and OS move or cleanup failures are coded errors rather than partial silent migrations.

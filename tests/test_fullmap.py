@@ -1407,6 +1407,59 @@ def test_build_fullmap_cli_function_smoke(tmp_path: Path, monkeypatch: pytest.Mo
     assert rows[0]["CURIE"] == "HGNC:1100"
 
 
+@pytest.mark.parametrize(("cleanup_downloads", "failure"), [(False, None), (True, None), (True, "build"), (True, "unlink")])
+def test_build_fullmap_cleanup_downloads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cleanup_downloads: bool, failure: str | None) -> None:
+    """Only successful, opted-in builds delete inputs; unrelated cache files and output stay intact."""
+    cache: Path = tmp_path / "cache"
+    (cache / "classes").mkdir(parents=True)
+    (cache / "synonyms").mkdir()
+    classes: Path = write_jsonl(cache / "classes" / "classes.ndjson", [class_row("HGNC:1100", ["NCBIGene:672"])])
+    synonyms: Path = cache / "synonyms" / "HGNC.ndjson"
+    if failure == "build":
+        # A directory is not a readable synonym file; the Rust build must fail.
+        synonyms.mkdir()
+    else:
+        write_jsonl(synonyms, [synonym_row("HGNC:1100", "BRCA1", ["BRCA1"], "Gene")])
+    unrelated: Path = cache / "classes" / "other.ndjson"
+    unrelated.write_text("keep me")
+    output: Path = tmp_path / "fullmap.redb"
+
+    def fake_babel_urls(version: str, endpoints: tuple[str, ...], pattern: object) -> list[tuple[str, str]]:
+        name: str = classes.name if endpoints == cli.BABEL_CLASS_ENDPOINTS else synonyms.name
+        return [(name, f"https://example.com/{name}")]
+
+    monkeypatch.setattr(cli, "babel_urls", fake_babel_urls)
+    monkeypatch.setattr(cli.extras, "is_installed", lambda _extra: False)
+    monkeypatch.setattr(cli, "download_babel_file", lambda filename, url, destination, **kwargs: destination / filename)
+    args: list[str] = ["build-fullmap", "--force", "--output", str(output), "--cache", str(cache)]
+    if cleanup_downloads:
+        args.append("--cleanup-downloads")
+    command, bound, _ = cli.APP.parse_args(args, exit_on_error=False)
+    assert command is build_fullmap
+    if failure == "build":
+        with pytest.raises(RuntimeError, match="Is a directory"):
+            command(*bound.args, **bound.kwargs)
+    elif failure == "unlink":
+        original_unlink = Path.unlink
+
+        def deny_cleanup(path: Path, missing_ok: bool = False) -> None:
+            if path == classes:
+                raise PermissionError("cannot remove cached input")
+            original_unlink(path, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", deny_cleanup)
+        with pytest.raises(PermissionError, match="cannot remove cached input"):
+            command(*bound.args, **bound.kwargs)
+    else:
+        command(*bound.args, **bound.kwargs)
+
+    if failure != "build":
+        assert rs.lookup_fullmap_terms(output, ["brca1"])[0]["CURIE"] == "HGNC:1100"
+    assert classes.exists() == (failure is not None or not cleanup_downloads)
+    assert synonyms.exists() == (failure is not None or not cleanup_downloads)
+    assert unrelated.read_text() == "keep me"
+
+
 def test_babel_url_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
     """BABEL URL discovery mirrors fullmap constants and exclusions."""
 
