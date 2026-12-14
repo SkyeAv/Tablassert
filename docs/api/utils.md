@@ -1,18 +1,18 @@
 # Utilities (utils)
 
-The `tablassert.utils` module provides the shared working-directory constants and a compact hashing helper used throughout the CLI; import it for deterministic section hashes and the `.tablassert/` artifact layout. Deterministic UUID generation for KGX edge identifiers lives in the Rust extension (`tablassert.rs`) and is documented below as well.
+The `tablassert.utils` module provides the global workspace path constants and a compact hashing helper used throughout the CLI; import it for deterministic section hashes and the shared artifact layout. Deterministic UUID generation for KGX edge identifiers lives in the Rust extension (`tablassert.rs`) and is documented below as well.
 
 ## Constants
 
-**`BASE: Path`**: `Path("./.tablassert")`
+**`BASE: Path`**: `workspace_root()`
 
-The single parent working directory. All runtime artifacts live beneath it.
+The resolved user-global workspace. The default is `~/.config/tablassert`; an absolute `XDG_CONFIG_HOME` changes the parent, and a non-empty absolute `TABLASSERT_HOME` takes precedence. Importing the module resolves paths but does not create any directory.
 
 **`STORE: Path`**: `BASE / "store"`
 
-Intermediate parquet storage for compiled subgraphs (`.tablassert/store/`). Created on import.
+Intermediate parquet storage for compiled subgraphs (`~/.config/tablassert/store/` by default). `ensure_store()` creates it with user-only permissions immediately before a build uses it.
 
-The log directory (`log.LOGASSERT`, `.tablassert/log/`) holding the loguru sink file `.tablassert/log/tablassert.log` when the `log` extra is installed, and the cached SapBERT model (`qc.MODEL`, `.tablassert/sapbert-babel-v2026-07-22/`) are likewise derived from `BASE`.
+The log directory (`log.LOGASSERT`, `~/.config/tablassert/log/`) holding the loguru sink file `~/.config/tablassert/log/tablassert.log` when the `log` extra is installed, and the cached SapBERT model (`qc.MODEL`, `~/.config/tablassert/models/sapbert-babel-v2026-07-22/`) are likewise derived from `BASE`. Log directories are created when the first message is logged. Migrated project-specific artifacts live under `BASE/projects`.
 
 ## mkhash()
 
@@ -63,6 +63,8 @@ def section_store_key(
 ```
 
 For a section with a local source, the key combines the section configuration digest with the source content digest and hashes the result into one 16-character xxh64 value. Callers may provide a precomputed `content_digest` to avoid rereading the file; otherwise `local` is passed to `file_content_hash`. If neither is provided, the function returns the section's plain `mkhash` value. The build pipeline uses the content-aware form for local sources, so changing one source invalidates the cached parquet for each section that reads it without invalidating sections backed by unchanged sources.
+
+Before applying this formula, the build pipeline combines the section with its resolved fullmap path and file generation (`mtime_ns` and size), graph infores, QC thresholds, and canonically ordered QC aliases. These graph-dependent inputs prevent projects from sharing parquet with incompatible entity resolution, provenance, or QC results.
 
 The key formula is `mkhash(f"{mkhash(section)}:{content_digest}")`. Build-mode flags add their own filename suffixes (`.head`, `.release`, `.qc`, or `.linkouts`, concatenated when several are active) before the `.parquet` extension; they do not change the digest formula.
 

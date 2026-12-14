@@ -96,29 +96,55 @@ def _section_store_path(h: str, head: bool = False, release: bool = False, qc: b
         Store path like ``<h>.parquet`` with ``.head`` / ``.release`` / ``.qc`` /
         ``.linkouts`` inserted before the extension for each set flag.
     """
-    from tablassert.utils import STORE
+    from tablassert.utils import STORE, ensure_store
 
     suffix: str = (".head" if head else "") + (".release" if release else "") + (".qc" if qc else "") + (".linkouts" if linkouts else "")
+    ensure_store()
     return STORE / f"{h}{suffix}.parquet"
 
 
+def _graph_cache_inputs(graph: Graph) -> dict[str, Any]:
+    """Return graph-level values that change a cached section parquet's contents."""
+    from tablassert.fullmap import fullmap_db_path
+
+    fullmap: Path = fullmap_db_path(graph.fullmap).resolve()
+    try:
+        stat = fullmap.stat()
+    except FileNotFoundError:
+        fullmap_signature: tuple[int, int] = (-1, -1)
+    else:
+        # This mirrors fullmap's reader-cache rebuild boundary without hashing a
+        # potentially multi-gigabyte primary-plus-shards database on every build.
+        fullmap_signature = (stat.st_mtime_ns, stat.st_size)
+    return {
+        "fullmap": (str(fullmap), *fullmap_signature),
+        "infores": graph.infores_id,
+        "qc_similarity_threshold": graph.qc_similarity_threshold,
+        "qc_fuzzy_ratio_threshold": graph.qc_fuzzy_ratio_threshold,
+        "qc_fuzzy_partial_threshold": graph.qc_fuzzy_partial_threshold,
+        "qc_aliases": dict(sorted(graph.qc_aliases.items())),
+    }
+
+
 def _section_store_key_for_build(
-    section: dict[str, Any], configuration_file: Path, content_hashes: dict[tuple[Path, int, int], str]
+    section: dict[str, Any], configuration_file: Path, content_hashes: dict[tuple[Path, int, int], str], *, graph_inputs: dict[str, Any] | None = None
 ) -> tuple[str, str]:
     """Return a section's content-aware store key and config-only fallback label.
 
     The memo belongs to one ``build_graph_pipeline`` call and is invalidated by any
     ``(resolved path, mtime_ns, size)`` change. Progress and validation errors use the
     content-aware key; the returned config-only hash labels ``SourceFileError`` when
-    hashing fails before a content-aware key can exist.
+    hashing fails before a content-aware key can exist. Fullmap, graph-level provenance,
+    and QC inputs join the identity so a global store cannot reuse another project's output.
     """
     from tablassert.utils import file_content_hash, mkhash, section_store_key
 
-    config_hash: str = mkhash(section)
+    key_section: Any = section if graph_inputs is None else {"section": section, "graph": graph_inputs}
+    config_hash: str = mkhash(key_section)
     source: object = section.get("source")
     local: object = source.get("local") if isinstance(source, dict) else None
     if local is None:
-        return section_store_key(section), config_hash
+        return section_store_key(key_section), config_hash
 
     resolved: Path = Path(str(local)).resolve()
     config_value: object = section.get("config", "section")
@@ -129,7 +155,7 @@ def _section_store_key_for_build(
     except OSError:
         # Reuse the contextual helper so missing/unreadable paths never leak a raw OS error.
         digest = file_content_hash(resolved, config=configuration_file, section_label=section_label)
-        return section_store_key(section, content_digest=digest), config_hash
+        return section_store_key(key_section, content_digest=digest), config_hash
 
     signature: tuple[Path, int, int] = (resolved, stat.st_mtime_ns, stat.st_size)
     if digest is None:
@@ -137,7 +163,7 @@ def _section_store_key_for_build(
     if digest is None:
         digest = file_content_hash(resolved, config=configuration_file, section_label=section_label)
         content_hashes[signature] = digest
-    return section_store_key(section, content_digest=digest), config_hash
+    return section_store_key(key_section, content_digest=digest), config_hash
 
 
 def _load_table_indexed(args: tuple[int, Path]) -> tuple[int, object]:
@@ -373,8 +399,9 @@ def build_graph_pipeline(
     # This memo is intentionally scoped to one build: a changed stat signature re-hashes,
     # while repeated sections pointing to the same unchanged file hash only once.
     content_hashes: dict[tuple[Path, int, int], str] = {}
+    graph_inputs: dict[str, Any] = _graph_cache_inputs(g)
     for s in sections:
-        h, _ = _section_store_key_for_build(s, configuration_file, content_hashes)
+        h, _ = _section_store_key_for_build(s, configuration_file, content_hashes, graph_inputs=graph_inputs)
         start(f"{Path(str(s['config'])).stem} · {h[:8]}")
         # Mode flags change the cached parquet's content, so each combination caches
         # to a distinct file and can never quick-exit another mode's build.
@@ -1651,3 +1678,46 @@ def build_fullmap(
         except PrebuiltFullmapUnavailable as exc:
             logger.warning("Prebuilt fullmap unavailable ({reason}); building from BABEL outputs.", reason=exc)
     run(3, build_fullmap_pipeline, output, cache=cache, version=version, aria2c=use_aria2c, taxon_allowlist=allowlist_ids)
+
+
+@APP.command(name="workspace")
+def workspace() -> None:
+    """Initialize the user-global workspace and print its resolved path.
+
+    Creates private ``store/``, ``log/``, ``models/``, and ``projects/`` directories
+    plus a README. Existing README content and runtime artifacts are never overwritten.
+    The default root is ``~/.config/tablassert``; absolute ``XDG_CONFIG_HOME`` and
+    higher-priority ``TABLASSERT_HOME`` values can relocate it.
+    """
+    from tablassert.workspace import initialize_workspace
+
+    print(initialize_workspace())
+
+
+@APP.command(name="migrate-workspace")
+def migrate_workspace(source: Path = Path(".tablassert"), *, project: str | None = None, dry_run: bool = False) -> None:
+    """Print and optionally execute an explicit legacy-to-global workspace migration.
+
+    Shared store, log, and model entries move to their global directories. Every other
+    entry is preserved under ``projects/NAME``. All destinations are preflighted and
+    existing entries are never overwritten. Only same-filesystem renames are supported.
+
+    Args:
+        source: Existing real legacy directory to migrate. Defaults to ``.tablassert``.
+        project: Archive name under ``projects/``. Defaults to the source parent's
+            directory name and must be a non-empty single path component of at most
+            128 characters with no ``/`` or ``\\`` and cannot be ``.`` or ``..``
+        dry_run: Print the complete mapping without creating, moving, or deleting anything.
+    """
+    from tablassert.workspace import build_migration_plan, execute_migration
+
+    plan = build_migration_plan(source, project)
+    for move in plan.moves:
+        print(f"{move.source} -> {move.destination}")
+    if not plan.moves:
+        print(f"{plan.source}: no entries to migrate")
+    if dry_run:
+        print(f"Dry run: no files moved; destination is {plan.base}")
+        return
+    execute_migration(plan)
+    print(f"Migrated {len(plan.moves)} entries from {plan.source} to {plan.base}")

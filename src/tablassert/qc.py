@@ -18,7 +18,7 @@ else:
 from tablassert import extras
 from tablassert.errors import QcRuntimeMissingError
 from tablassert.log import cat
-from tablassert.utils import BASE
+from tablassert.utils import MODELS
 
 logger = cat("QC")
 
@@ -28,7 +28,7 @@ HF_REPO: str = "RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2026-07-2
 
 # Cache dir is keyed to the model: swapping HF repos must move the dir, or
 # existing installs would silently keep serving the previous checkpoint.
-MODEL: Path = BASE / "sapbert-babel-v2026-07-22"
+MODEL: Path = MODELS / "sapbert-babel-v2026-07-22"
 
 # Pass threshold for the SapBERT cosine-similarity stage. Carried over from the
 # BioBERT gate; synonym-alignment fine-tuning shifts true synonym pairs upward,
@@ -122,7 +122,9 @@ def get_sapbert() -> object:
             model: object = sentence_transformers.SentenceTransformer(str(MODEL))  # pyright: ignore
         else:
             model = sentence_transformers.SentenceTransformer(HF_REPO)  # pyright: ignore
-            MODEL.mkdir(parents=True, exist_ok=True)
+            MODEL.parent.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            MODEL.parent.mkdir(mode=0o700, exist_ok=True)
+            MODEL.mkdir(mode=0o700, exist_ok=True)
             model.save(MODEL)  # pyright: ignore
     except ImportError as exc:
         raise QcRuntimeMissingError(extras.missing("qc")) from exc

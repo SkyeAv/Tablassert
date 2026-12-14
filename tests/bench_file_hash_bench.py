@@ -89,8 +89,16 @@ def _stage3_key_timings(source: Path) -> tuple[float, float, list[str], list[str
 
     sections = [{"config": Path("table.yaml"), "marker": f"section-{index}", "source": {"local": str(source)}} for index in range(8)]
     memo: dict[tuple[Path, int, int], str] = {}
+    graph_inputs: dict[str, object] = {
+        "fullmap": ("fullmap.redb", 0, 0),
+        "infores": "infores:benchmark",
+        "qc_similarity_threshold": 0.5,
+        "qc_fuzzy_ratio_threshold": 70.0,
+        "qc_fuzzy_partial_threshold": 80.0,
+        "qc_aliases": {},
+    }
     started = time.perf_counter()
-    content_keys = [_section_store_key_for_build(section, Path("graph.yaml"), memo)[0] for section in sections]
+    content_keys = [_section_store_key_for_build(section, Path("graph.yaml"), memo, graph_inputs=graph_inputs)[0] for section in sections]
     content_elapsed = time.perf_counter() - started
 
     started = time.perf_counter()
