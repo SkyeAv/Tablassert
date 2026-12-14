@@ -155,7 +155,8 @@ export TABLASSERT_DIR=/absolute/path/to/tablassert
 ```
 
 `tablassert workspace` initializes the layout and prints the resolved root. Shared compiled-subgraph
-parquet lives in `store/`, logs in `log/`, and the QC model in `models/sapbert-babel-v2026-07-22/`; migrated
+parquet lives in `store/`, logs in `log/`, the QC model in `models/sapbert-babel-v2026-07-22/`,
+and the default fullmap database and downloads in `fullmap/`; migrated
 project-specific artifacts live in `projects/`. Use
 `tablassert migrate-workspace .tablassert --dry-run` to inspect moving a legacy local workspace,
 then run the command without `--dry-run`. See the [CLI migration command](cli.md#migrate-workspace) for

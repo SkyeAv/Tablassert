@@ -119,6 +119,9 @@ def test_runtime_constants_use_the_organized_layout() -> None:
     assert IMPORT_STORE == IMPORT_BASE / "store"
     assert IMPORT_MODELS == IMPORT_BASE / "models"
     assert IMPORT_PROJECTS == IMPORT_BASE / "projects"
+    assert utils.FULLMAP == IMPORT_BASE / "fullmap"
+    assert utils.FULLMAP_DB == IMPORT_BASE / "fullmap" / "data" / "fullmap.redb"
+    assert utils.FULLMAP_DOWNLOADS == IMPORT_BASE / "fullmap" / "downloads"
     assert IMPORT_LOG == IMPORT_BASE / "log"
     assert IMPORT_MODEL == IMPORT_MODELS / "sapbert-babel-v2026-07-22"
 
@@ -148,7 +151,7 @@ def test_initialize_workspace_creates_private_layout_and_preserves_readme(
     monkeypatch.setattr(workspace, "BASE", base)
     assert cli.workspace() is None
     assert capsys.readouterr().out.strip() == str(base)
-    for name in ("store", "log", "models", "projects"):
+    for name in ("store", "log", "models", "fullmap", "projects"):
         assert (base / name).is_dir()
         assert (base / name).stat().st_mode & 0o777 == 0o700
     assert base.stat().st_mode & 0o777 == 0o700
@@ -157,6 +160,8 @@ def test_initialize_workspace_creates_private_layout_and_preserves_readme(
         "store/",
         "log/",
         "models/sapbert-babel-v2026-07-22/",
+        "fullmap/data/fullmap.redb",
+        "fullmap/downloads/",
         "projects/",
         "TABLASSERT_DIR",
         "TABLASSERT_HOME",
