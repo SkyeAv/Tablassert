@@ -666,6 +666,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#migrate-workspace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        migrate-workspace
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#quick-map" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -751,6 +762,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#workspace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workspace
+      
+    </span>
+  </a>
   
 </li>
       
@@ -1239,6 +1261,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#migrate-workspace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        migrate-workspace
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#quick-map" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1328,6 +1361,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#workspace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workspace
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#typical-workflow" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1372,9 +1416,9 @@
 <h1 id="cli-reference">CLI Reference<a class="headerlink" href="#cli-reference" title="Permanent link">&para;</a></h1>
 <p>Tablassert extracts knowledge assertions from tabular data into KGX NDJSON. The <code>tablassert</code> app
 requires the <code>[cli]</code> extra (<code>pip install "tablassert[cli]"</code> or <code>uv tool install "tablassert[cli]"</code>) and
-exposes <strong>five subcommands</strong>: <code>build-fullmap</code>, <code>build-kg</code>, <code>quick-map</code>, <code>validate</code>,
-and <code>validate-kgx</code>, plus an app-level <code>--version</code> flag. Run <code>tablassert --help</code> (or <code>&lt;command&gt; --help</code>)
-for the live surface.</p>
+exposes <strong>seven subcommands</strong>: <code>build-fullmap</code>, <code>build-kg</code>, <code>migrate-workspace</code>, <code>quick-map</code>,
+<code>validate</code>, <code>validate-kgx</code>, and <code>workspace</code>, plus an app-level <code>--version</code> flag. Run
+<code>tablassert --help</code> (or <code>&lt;command&gt; --help</code>) for the live surface.</p>
 <h2 id="command-index">Command index<a class="headerlink" href="#command-index" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1393,6 +1437,10 @@ for the live surface.</p>
 <td>Build a KGX NDJSON knowledge graph from a YAML configuration</td>
 </tr>
 <tr>
+<td><a href="#migrate-workspace"><code>migrate-workspace</code></a></td>
+<td>Move a legacy project-local <code>.tablassert</code> into the global workspace</td>
+</tr>
+<tr>
 <td><a href="#quick-map"><code>quick-map</code></a></td>
 <td>Show what fullmap entity resolution does with one or more terms</td>
 </tr>
@@ -1403,6 +1451,10 @@ for the live surface.</p>
 <tr>
 <td><a href="#validate-kgx"><code>validate-kgx</code></a></td>
 <td>Validate built KGX NDJSON against the Biolink Model and the Translator registry</td>
+</tr>
+<tr>
+<td><a href="#workspace"><code>workspace</code></a></td>
+<td>Initialize and print the user-global workspace</td>
 </tr>
 </tbody>
 </table>
@@ -1525,6 +1577,69 @@ of addressable memory and a 16 GB machine caps at 8 workers; elsewhere it falls 
 the CPU count. There is no flag to tune.</p>
 <p>See <a href="../fullmap/">Fullmap</a> for the data pipeline, output schema, and graph-config usage.</p>
 <hr />
+<h2 id="migrate-workspace">migrate-workspace<a class="headerlink" href="#migrate-workspace" title="Permanent link">&para;</a></h2>
+<p>Use this to move one existing project-local <code>.tablassert</code> directory into the user-global workspace.
+The command never discovers or migrates other projects automatically.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>tablassert<span class="w"> </span>migrate-workspace<span class="w"> </span><span class="o">[</span>SOURCE<span class="o">]</span><span class="w"> </span><span class="o">[</span>ARGS<span class="o">]</span>
+</code></pre></div>
+<p>The positional <code>SOURCE</code> (also <code>--source</code>) is an existing real directory and defaults to <code>.tablassert</code>.
+A symlink is rejected so a migration cannot follow a link outside the selected directory.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SOURCE</code> (<code>--source</code>)</td>
+<td>Path</td>
+<td>No</td>
+<td><code>.tablassert</code></td>
+<td>Existing legacy workspace directory to migrate</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>str</td>
+<td>No</td>
+<td>source parent name</td>
+<td>Archive name under <code>projects/</code>; a non-empty single path component of at most 128 characters, with no <code>/</code> or <code>\</code>, and not <code>.</code> or <code>..</code></td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td>Flag</td>
+<td>No</td>
+<td><code>False</code></td>
+<td>Print the complete source-to-destination plan without creating, moving, or deleting anything</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Inspect every move before any data changes</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>tablassert<span class="w"> </span>migrate-workspace<span class="w"> </span>.tablassert<span class="w"> </span>--dry-run
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Run the explicit migration under the source project&#39;s directory name</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>tablassert<span class="w"> </span>migrate-workspace<span class="w"> </span>.tablassert
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="c1"># Choose the archive name explicitly</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>tablassert<span class="w"> </span>migrate-workspace<span class="w"> </span>.tablassert<span class="w"> </span>--project<span class="w"> </span>million-kg
+</code></pre></div>
+<p>Entries under <code>store/</code>, <code>log/</code>, and <code>models/</code> move into the corresponding shared global directories.
+Legacy <code>sapbert-babel/</code> and <code>sapbert-babel-v2026-07-22/</code> directories move to matching <code>models/</code>
+directories. Every other entry is preserved under <code>projects/NAME/</code>, unchanged, so experiment outputs
+and agent state stay separated from caches.</p>
+<p>All destinations are preflighted before the first rename. Any existing destination, including a
+broken symlink, aborts the migration with <code>workspace-destination-conflict</code> and moves nothing. The
+command never overwrites or recursively merges existing entries. Only same-filesystem renames are
+supported: a cross-device request fails with <code>workspace-cross-device</code> before movement, rather than
+performing a partial multi-gigabyte copy. An OS move or cleanup failure raises
+<code>workspace-move-failed</code>; cleanup failures explicitly report that entries were already moved.</p>
+<p>Successful migration removes emptied legacy directories and the source root. Do not run a Tablassert
+build that writes into the source while a migration is in progress.</p>
+<hr />
 <h2 id="quick-map">quick-map<a class="headerlink" href="#quick-map" title="Permanent link">&para;</a></h2>
 <p>Use this to see what fullmap entity resolution will do with one or more terms: the rows a <code>build-kg</code>
 run would emit for a cell holding that term under the filters shown. Each term runs through the exact
@@ -1533,7 +1648,7 @@ and dedup). Matched terms print one <code>rich</code> table each, in input order
 keys in the title so a miss is diagnosable. The whole input is one batched redb round trip, never one
 per term. A term with no matches prints a <code>no matches</code> line and still exits 0. Only a bad flag or a
 missing fullmap exits 2; a fullmap that fails to open surfaces its own error.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>tablassert<span class="w"> </span>quick-map<span class="w"> </span>TERMS...<span class="w"> </span>--fullmap<span class="w"> </span>./fullmap/data/fullmap.redb<span class="w"> </span><span class="o">[</span>OPTIONS<span class="o">]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>tablassert<span class="w"> </span>quick-map<span class="w"> </span>TERMS...<span class="w"> </span>--fullmap<span class="w"> </span>./fullmap/data/fullmap.redb<span class="w"> </span><span class="o">[</span>OPTIONS<span class="o">]</span>
 </code></pre></div>
 <table>
 <thead>
@@ -1601,12 +1716,12 @@ missing fullmap exits 2; a fullmap that fails to open surfaces its own error.</p
 the <code>taxon</code> / <code>prioritize</code> / <code>avoid</code> / <code>exclude_prefixes</code> / <code>exclude_regex</code> values straight from the
 section config whose resolution you are checking (see the
 <a href="../configuration/table/">Table Configuration Reference</a>).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># One term against the default build location</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>tablassert<span class="w"> </span>quick-map<span class="w"> </span>BRCA1<span class="w"> </span>-f<span class="w"> </span>./fullmap/data/fullmap.redb
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="c1"># Several terms (mixed hits and misses are fine) in one batched lookup</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>tablassert<span class="w"> </span>quick-map<span class="w"> </span>BRCA1<span class="w"> </span><span class="s2">&quot;breast cancer 1&quot;</span><span class="w"> </span>MONDO:0005148<span class="w"> </span>nonsense<span class="w"> </span>-f<span class="w"> </span>./fullmap/data/fullmap.redb
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="c1"># Reproduce a node column&#39;s exact resolution settings</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>tablassert<span class="w"> </span>quick-map<span class="w"> </span><span class="s2">&quot;TNF-alpha&quot;</span><span class="w"> </span>-f<span class="w"> </span>./fullmap<span class="w"> </span>-t<span class="w"> </span><span class="m">9606</span><span class="w"> </span>-p<span class="w"> </span>Gene<span class="w"> </span>-a<span class="w"> </span>Disease<span class="w"> </span>-ep<span class="w"> </span>OMIM<span class="w"> </span>-er<span class="w"> </span><span class="s1">&#39;^OMIM:\\d+$&#39;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># One term against the default build location</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>tablassert<span class="w"> </span>quick-map<span class="w"> </span>BRCA1<span class="w"> </span>-f<span class="w"> </span>./fullmap/data/fullmap.redb
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="c1"># Several terms (mixed hits and misses are fine) in one batched lookup</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>tablassert<span class="w"> </span>quick-map<span class="w"> </span>BRCA1<span class="w"> </span><span class="s2">&quot;breast cancer 1&quot;</span><span class="w"> </span>MONDO:0005148<span class="w"> </span>nonsense<span class="w"> </span>-f<span class="w"> </span>./fullmap/data/fullmap.redb
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="c1"># Reproduce a node column&#39;s exact resolution settings</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>tablassert<span class="w"> </span>quick-map<span class="w"> </span><span class="s2">&quot;TNF-alpha&quot;</span><span class="w"> </span>-f<span class="w"> </span>./fullmap<span class="w"> </span>-t<span class="w"> </span><span class="m">9606</span><span class="w"> </span>-p<span class="w"> </span>Gene<span class="w"> </span>-a<span class="w"> </span>Disease<span class="w"> </span>-ep<span class="w"> </span>OMIM<span class="w"> </span>-er<span class="w"> </span><span class="s1">&#39;^OMIM:\\d+$&#39;</span>
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">The <code>--prioritize</code> / <code>--avoid</code> vocabulary</p>
@@ -1625,7 +1740,7 @@ An invalid value exits 2 naming the nearest valid names.</p>
 <h2 id="build-kg">build-kg<a class="headerlink" href="#build-kg" title="Permanent link">&para;</a></h2>
 <p>Use this to build a KGX NDJSON knowledge graph (nodes, edges, and a Resource Ingest Guide) from a
 YAML configuration file.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>tablassert<span class="w"> </span>build-kg<span class="w"> </span>GRAPH-CONFIGURATION-FILE<span class="w"> </span><span class="o">[</span>ARGS<span class="o">]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>tablassert<span class="w"> </span>build-kg<span class="w"> </span>GRAPH-CONFIGURATION-FILE<span class="w"> </span><span class="o">[</span>ARGS<span class="o">]</span>
 </code></pre></div>
 <p>The positional <code>GRAPH-CONFIGURATION-FILE</code> (also <code>--configuration-file</code>, <code>-f</code>) is a <strong>graph</strong> YAML.</p>
 <table>
@@ -1683,20 +1798,20 @@ YAML configuration file.</p>
 </tr>
 </tbody>
 </table>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>tablassert<span class="w"> </span>build-kg<span class="w"> </span>graph.yaml<span class="w"> </span>--qc<span class="w"> </span>--log
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>tablassert<span class="w"> </span>build-kg<span class="w"> </span>graph.yaml<span class="w"> </span>--qc<span class="w"> </span>--log
 </code></pre></div>
 <p>The parallel fullmap reads behind entity resolution are automatic: large lookup batches (&gt;= 1024
 terms) fan out across the 16 record-shard files, one thread per shard (redb readers share-lock, so they
 never contend), while smaller batches stay serial. There is no flag to tune, and results are identical
 at any worker count.</p>
 <p>Output is written to <code>rig.artifact_base_path</code> (created when missing) as <code>{name}_{version}.nodes.ndjson</code>,
-<code>{name}_{version}.edges.ndjson</code>, and <code>{name}_{version}.RIG.yaml</code>; intermediate parquet lands in
-<code>.tablassert/store/</code>. Build-time store keys incorporate the source-file content, so editing a source
-file rebuilds exactly the sections that read the changed content. The first build after this key-format
-upgrade rebuilds every section once because the keys have changed; orphaned old parquet files are not
-automatically deleted. The RIG document is audited in memory before it is written: an invalid or
-incomplete RIG fails the build with <code>[rig-validation-failed]</code> and nothing is emitted. See
-<a href="../configuration/graph/">Graph Configuration</a>.</p>
+<code>{name}_{version}.edges.ndjson</code>, and <code>{name}_{version}.RIG.yaml</code>; intermediate parquet lands in the
+shared user-global <code>~/.config/tablassert/store/</code> directory (see <a href="#workspace">workspace</a>). Build-time
+store keys incorporate the source-file content, so editing a source file rebuilds exactly the sections
+that read the changed content. The first build after this key-format upgrade rebuilds every section
+once because the keys have changed; orphaned old parquet files are not automatically deleted. The RIG
+document is audited in memory before it is written: an invalid or incomplete RIG fails the build with
+<code>[rig-validation-failed]</code> and nothing is emitted. See <a href="../configuration/graph/">Graph Configuration</a>.</p>
 <details class="info">
 <summary>Build progress &amp; stages</summary>
 <p>The build runs six stages in sequence (Loading Tables, Extracting Sections, Building TCode,
@@ -1723,8 +1838,8 @@ section; other section-local operations retain their own section labels.</p>
 <p>Use this to validate a configuration against a schema without running the build; it is what CI and
 pre-commit hooks call. The required <code>--schema</code> flag selects which schema to validate against (the kind is
 no longer sniffed from the YAML).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>tablassert<span class="w"> </span>validate<span class="w"> </span>CONFIGURATION-FILE<span class="w"> </span>--schema<span class="w"> </span>graph
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>tablassert<span class="w"> </span>validate<span class="w"> </span>-f<span class="w"> </span>CONFIGURATION-FILE<span class="w"> </span>--schema<span class="w"> </span>table
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>tablassert<span class="w"> </span>validate<span class="w"> </span>CONFIGURATION-FILE<span class="w"> </span>--schema<span class="w"> </span>graph
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>tablassert<span class="w"> </span>validate<span class="w"> </span>-f<span class="w"> </span>CONFIGURATION-FILE<span class="w"> </span>--schema<span class="w"> </span>table
 </code></pre></div>
 <table>
 <thead>
@@ -1755,8 +1870,8 @@ no longer sniffed from the YAML).</p>
 </table>
 <p>Exits non-zero on any schema error. See <a href="../configuration/table/">Table Configuration</a> and
 <a href="../configuration/graph/">Graph Configuration</a>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>tablassert<span class="w"> </span>validate<span class="w"> </span>table-config.yaml<span class="w"> </span>--schema<span class="w"> </span>table
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>tablassert<span class="w"> </span>validate<span class="w"> </span>graph.yaml<span class="w"> </span>--schema<span class="w"> </span>graph
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>tablassert<span class="w"> </span>validate<span class="w"> </span>table-config.yaml<span class="w"> </span>--schema<span class="w"> </span>table
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>tablassert<span class="w"> </span>validate<span class="w"> </span>graph.yaml<span class="w"> </span>--schema<span class="w"> </span>graph
 </code></pre></div>
 <hr />
 <h2 id="validate-kgx">validate-kgx<a class="headerlink" href="#validate-kgx" title="Permanent link">&para;</a></h2>
@@ -1767,7 +1882,7 @@ and edge is constructed as the Biolink Pydantic class named by its own <code>cat
 <a href="https://github.com/NCATSTranslator/translator-ingests"><code>NCATSTranslator/translator-ingests</code></a> builds
 when it ingests your files, and every emitted <code>infores:</code> CURIE is classified against the NCATS
 Translator registry (see <a href="#checking-knowledge-source-identity">Checking knowledge-source identity</a>).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>tablassert<span class="w"> </span>validate-kgx<span class="w"> </span>--nodes<span class="w"> </span>MY_KG_1.0.0.nodes.ndjson<span class="w"> </span>--edges<span class="w"> </span>MY_KG_1.0.0.edges.ndjson
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>tablassert<span class="w"> </span>validate-kgx<span class="w"> </span>--nodes<span class="w"> </span>MY_KG_1.0.0.nodes.ndjson<span class="w"> </span>--edges<span class="w"> </span>MY_KG_1.0.0.edges.ndjson
 </code></pre></div>
 <table>
 <thead>
@@ -1840,10 +1955,10 @@ Translator registry (see <a href="#checking-knowledge-source-identity">Checking 
 </table>
 <p>Failures are grouped by field and error type, so a systematic modelling problem shows up as one line
 per problem rather than one per record:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>biolink-model 4.4.4
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>nodes: 424141/424141 valid (0 failures)
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>edges: 2000085/2000085 valid (0 failures)
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>KGX output is Biolink-compliant.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>biolink-model 4.4.4
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>nodes: 424141/424141 valid (0 failures)
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>edges: 2000085/2000085 valid (0 failures)
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>KGX output is Biolink-compliant.
 </code></pre></div>
 <p>Exits non-zero when any record fails, so it can gate a release in CI. A missing or misspelled path is
 reported as <code>file not found</code> and also exits non-zero: a file that was never read must never count as
@@ -1854,7 +1969,7 @@ so they are counted separately as <em>pending</em> rather than treated as defect
 from the installed package, so a field leaves it the moment a <code>biolink-model</code> release declares
 it, as <code>effect_size</code> / <code>effect_type</code> did when 4.4.4 shipped
 <a href="https://github.com/biolink/biolink-model/pull/1774">#1774</a>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>edges: 1200000/2000085 valid (800085 failures; 800085 pending biolink-model support)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>edges: 1200000/2000085 valid (800085 failures; 800085 pending biolink-model support)
 </code></pre></div>
 <p>The strict count is what <code>ok</code> and the exit code use; the pending count is reported separately, so a
 deliberate gap never reads as a modelling error.</p>
@@ -1866,10 +1981,10 @@ registry (<a href="https://github.com/biolink/information-resource-registry"><co
 <code>infores_catalog.yaml</code>). The registry ships as a bundled snapshot (the check is offline by default);
 <code>--registry refresh</code> fetches the live catalog instead, and <code>--registry off</code> skips the identity half
 entirely. Values without the <code>infores:</code> prefix are reported as malformed, not unregistered.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>registry: .../infores_catalog.yaml (508 entries)
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>curies: 3 registered, 1 allowed, 1 unregistered, 0 malformed
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>  e.g. infores:totally-made-up (edges.primary_knowledge_source): unregistered
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>infores warnings present; pass --strict to fail on them.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>registry: .../infores_catalog.yaml (508 entries)
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>curies: 3 registered, 1 allowed, 1 unregistered, 0 malformed
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>  e.g. infores:totally-made-up (edges.primary_knowledge_source): unregistered
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>infores warnings present; pass --strict to fail on them.
 </code></pre></div>
 <p>The default posture is advisory and exits 0: Tablassert legitimately mints graph-local CURIEs (the
 graph's own <code>infores:</code> id from the <code>rig:</code> section's name) that will never sit in the registry. Allow
@@ -1885,7 +2000,7 @@ are not JSON at all (counted separately as malformed). On a real graph the carry
 failure list: a DAKP-style build prunes 800085 of 2000085 records (about 40 percent), so <code>--prune</code>
 trades them for a strictly-compliant graph. Nodes are validated and reported, never pruned: dropping
 one would strand its references.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>tablassert<span class="w"> </span>validate-kgx<span class="w"> </span>-n<span class="w"> </span>MY_KG_1.0.0.nodes.ndjson<span class="w"> </span>-e<span class="w"> </span>MY_KG_1.0.0.edges.ndjson<span class="w"> </span>--prune
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>tablassert<span class="w"> </span>validate-kgx<span class="w"> </span>-n<span class="w"> </span>MY_KG_1.0.0.nodes.ndjson<span class="w"> </span>-e<span class="w"> </span>MY_KG_1.0.0.edges.ndjson<span class="w"> </span>--prune
 </code></pre></div>
 <p>The rewrite is atomic (written to a sibling temp file, then swapped in) and kept lines stay
 byte-identical, so a pruned graph differs from the original only by the removed records. A clean
@@ -1893,11 +2008,11 @@ file is not rewritten at all, and a missing edges file is reported without ever 
 After pruning, every kept edge is strictly valid, so the exit code goes green as soon as the
 nodes are clean too. The identity half runs after the rewrite and classifies the pruned file:
 only what ships is judged.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>edges: pruned 12/424159 non-compliant records
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>          9  p_value: float_parsing
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>  e.g. DISEASE_EDGE_000017: p_value: float_parsing
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>edges: 424147/424159 valid (0 failures)
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>KGX output is Biolink-compliant.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>edges: pruned 12/424159 non-compliant records
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>          9  p_value: float_parsing
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>  e.g. DISEASE_EDGE_000017: p_value: float_parsing
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>edges: 424147/424159 valid (0 failures)
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>KGX output is Biolink-compliant.
 </code></pre></div>
 <p>Retrieval-source entries are the mirror case. Tablassert emits <code>resource_id</code> as each <code>sources</code> entry's
 sole identifier, while the pinned model still requires the inherited <code>Entity.id</code> on <code>RetrievalSource</code>.
@@ -1905,6 +2020,47 @@ The validator supplies that <code>id</code> to its own in-memory copy of the rec
 requires it, so compliant output validates without the duplicate identifier ever being written to disk.
 The decoded record and the built NDJSON are untouched, and the alias stops being applied on its own
 once a model release drops the requirement.</p>
+<hr />
+<h2 id="workspace">workspace<a class="headerlink" href="#workspace" title="Permanent link">&para;</a></h2>
+<p>Use this to initialize the user-global runtime workspace and print its resolved path. The default is
+<code>~/.config/tablassert</code>; an absolute <code>XDG_CONFIG_HOME</code> changes the parent directory, and a non-empty
+absolute <code>TABLASSERT_HOME</code> takes precedence.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>tablassert<span class="w"> </span>workspace
+</code></pre></div>
+<p>This command has no command-specific flags. It creates private <code>store/</code>, <code>log/</code>, <code>models/</code>, and
+<code>projects/</code> directories and a README. An existing README or runtime artifact is never overwritten.
+Run it after changing an override to inspect where subsequent builds will write.</p>
+<table>
+<thead>
+<tr>
+<th>Directory</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>store/</code></td>
+<td>Shared content-addressed compiled-subgraph parquet cache; disposable, rebuilt from configs when absent</td>
+</tr>
+<tr>
+<td><code>log/</code></td>
+<td>Shared rotating <code>tablassert.log</code> files when the <code>[log]</code> extra is installed</td>
+</tr>
+<tr>
+<td><code>models/sapbert-babel-v2026-07-22/</code></td>
+<td>Shared downloaded QC model checkpoint</td>
+</tr>
+<tr>
+<td><code>projects/NAME/</code></td>
+<td>Project-specific experiment outputs, agent state, and other migrated artifacts; not managed as cache</td>
+</tr>
+</tbody>
+</table>
+<p>Set an override for an entire shell session:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">TABLASSERT_HOME</span><span class="o">=</span>/absolute/path/to/tablassert
+</code></pre></div>
+<p>A relative or empty <code>TABLASSERT_HOME</code> fails with <code>workspace-invalid-home</code> rather than silently
+creating a hidden directory in the current project.</p>
 <hr />
 <h2 id="typical-workflow">Typical workflow<a class="headerlink" href="#typical-workflow" title="Permanent link">&para;</a></h2>
 <ol>

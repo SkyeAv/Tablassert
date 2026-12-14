@@ -680,6 +680,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#runtime-workspace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Runtime workspace
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#troubleshooting" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1357,6 +1368,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#runtime-workspace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Runtime workspace
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#troubleshooting" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1536,8 +1558,8 @@ rather than a retry loop. Library calls that reach an optional import directly (
 it cannot be detected by inspection. It is suggested when polars itself fails to import; the usual
 cause is a CPU that lacks the instructions the default polars wheel requires.</p>
 <p>The <code>log</code> extra is the other exception: it never fails at all. Without loguru, Tablassert produces
-no logs: it does not create <code>.tablassert/log/</code>, write <code>tablassert.log</code>, forward messages to the
-progress display, honor <code>build-kg --log</code>, or warn about the missing extra. Install
+no logs: it does not create <code>~/.config/tablassert/log/</code>, write <code>tablassert.log</code>, forward messages to
+the progress display, honor <code>build-kg --log</code>, or warn about the missing extra. Install
 <code>pip install "tablassert[log]"</code> for loguru-backed file and progress logging (rotation, enqueue).</p>
 <h3 id="method-2-install-from-github-main">Method 2: Install from GitHub main<a class="headerlink" href="#method-2-install-from-github-main" title="Permanent link">&para;</a></h3>
 <p>Use this when you want the latest main-branch build.</p>
@@ -1573,17 +1595,29 @@ the hook install wires the fast lint/format hooks for commit and push. Gate cont
 and the docs build live in <a href="../development/">Development</a> and
 <a href="https://github.com/SkyeAv/Tablassert/blob/main/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a>. To pick up
 <code>main</code>, re-run Method 3's <code>uv sync</code> and <code>maturin develop</code>.</p>
+<h2 id="runtime-workspace">Runtime workspace<a class="headerlink" href="#runtime-workspace" title="Permanent link">&para;</a></h2>
+<p>Runtime artifacts are user-global, not project-local. The default root is <code>~/.config/tablassert</code>.
+An absolute <code>XDG_CONFIG_HOME</code> changes the parent directory, and a non-empty absolute
+<code>TABLASSERT_HOME</code> takes precedence:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">TABLASSERT_HOME</span><span class="o">=</span>/absolute/path/to/tablassert
+</code></pre></div>
+<p><code>tablassert workspace</code> initializes the layout and prints the resolved root. Shared compiled-subgraph
+parquet lives in <code>store/</code>, logs in <code>log/</code>, and the QC model in <code>models/sapbert-babel-v2026-07-22/</code>; migrated
+project-specific artifacts live in <code>projects/</code>. Use
+<code>tablassert migrate-workspace .tablassert --dry-run</code> to inspect moving a legacy local workspace,
+then run the command without <code>--dry-run</code>. See the <a href="../cli/#migrate-workspace">CLI migration command</a> for
+the no-overwrite and same-filesystem rules.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <h3 id="python-version">Python version<a class="headerlink" href="#python-version" title="Permanent link">&para;</a></h3>
 <p>Tablassert requires Python 3.11+. On version errors, check <code>python --version</code> and pin a supported
 release:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>uv<span class="w"> </span>python<span class="w"> </span>install<span class="w"> </span><span class="m">3</span>.11
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>uv<span class="w"> </span>python<span class="w"> </span>pin<span class="w"> </span><span class="m">3</span>.11
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>uv<span class="w"> </span>python<span class="w"> </span>install<span class="w"> </span><span class="m">3</span>.11
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>uv<span class="w"> </span>python<span class="w"> </span>pin<span class="w"> </span><span class="m">3</span>.11
 </code></pre></div>
 <h3 id="qc-runtime">QC runtime<a class="headerlink" href="#qc-runtime" title="Permanent link">&para;</a></h3>
 <p>If <code>build-kg --qc</code> reports a missing QC runtime, install the <code>qc</code> extra (torch / sentence-transformers
 SapBERT backend for the audit stage):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;tablassert[qc]&quot;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;tablassert[qc]&quot;</span>
 </code></pre></div>
 
 

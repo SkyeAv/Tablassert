@@ -1485,13 +1485,13 @@
 
 
 <h1 id="utilities-utils">Utilities (utils)<a class="headerlink" href="#utilities-utils" title="Permanent link">&para;</a></h1>
-<p>The <code>tablassert.utils</code> module provides the shared working-directory constants and a compact hashing helper used throughout the CLI; import it for deterministic section hashes and the <code>.tablassert/</code> artifact layout. Deterministic UUID generation for KGX edge identifiers lives in the Rust extension (<code>tablassert.rs</code>) and is documented below as well.</p>
+<p>The <code>tablassert.utils</code> module provides the global workspace path constants and a compact hashing helper used throughout the CLI; import it for deterministic section hashes and the shared artifact layout. Deterministic UUID generation for KGX edge identifiers lives in the Rust extension (<code>tablassert.rs</code>) and is documented below as well.</p>
 <h2 id="constants">Constants<a class="headerlink" href="#constants" title="Permanent link">&para;</a></h2>
-<p><strong><code>BASE: Path</code></strong>: <code>Path("./.tablassert")</code></p>
-<p>The single parent working directory. All runtime artifacts live beneath it.</p>
+<p><strong><code>BASE: Path</code></strong>: <code>workspace_root()</code></p>
+<p>The resolved user-global workspace. The default is <code>~/.config/tablassert</code>; an absolute <code>XDG_CONFIG_HOME</code> changes the parent, and a non-empty absolute <code>TABLASSERT_HOME</code> takes precedence. Importing the module resolves paths but does not create any directory.</p>
 <p><strong><code>STORE: Path</code></strong>: <code>BASE / "store"</code></p>
-<p>Intermediate parquet storage for compiled subgraphs (<code>.tablassert/store/</code>). Created on import.</p>
-<p>The log directory (<code>log.LOGASSERT</code>, <code>.tablassert/log/</code>) holding the loguru sink file <code>.tablassert/log/tablassert.log</code> when the <code>log</code> extra is installed, and the cached SapBERT model (<code>qc.MODEL</code>, <code>.tablassert/sapbert-babel-v2026-07-22/</code>) are likewise derived from <code>BASE</code>.</p>
+<p>Intermediate parquet storage for compiled subgraphs (<code>~/.config/tablassert/store/</code> by default). <code>ensure_store()</code> creates it with user-only permissions immediately before a build uses it.</p>
+<p>The log directory (<code>log.LOGASSERT</code>, <code>~/.config/tablassert/log/</code>) holding the loguru sink file <code>~/.config/tablassert/log/tablassert.log</code> when the <code>log</code> extra is installed, and the cached SapBERT model (<code>qc.MODEL</code>, <code>~/.config/tablassert/models/sapbert-babel-v2026-07-22/</code>) are likewise derived from <code>BASE</code>. Log directories are created when the first message is logged. Migrated project-specific artifacts live under <code>BASE/projects</code>.</p>
 <h2 id="mkhash">mkhash()<a class="headerlink" href="#mkhash" title="Permanent link">&para;</a></h2>
 <p>Generates an <strong>xxh64</strong> digest (hex string, 16 characters) for arbitrary input, computed by the Rust extension (<code>tablassert.rs.xxh64</code>).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">mkhash</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span>
@@ -1523,6 +1523,7 @@
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span>
 </code></pre></div>
 <p>For a section with a local source, the key combines the section configuration digest with the source content digest and hashes the result into one 16-character xxh64 value. Callers may provide a precomputed <code>content_digest</code> to avoid rereading the file; otherwise <code>local</code> is passed to <code>file_content_hash</code>. If neither is provided, the function returns the section's plain <code>mkhash</code> value. The build pipeline uses the content-aware form for local sources, so changing one source invalidates the cached parquet for each section that reads it without invalidating sections backed by unchanged sources.</p>
+<p>Before applying this formula, the build pipeline combines the section with its resolved fullmap path and file generation (<code>mtime_ns</code> and size), graph infores, QC thresholds, and canonically ordered QC aliases. These graph-dependent inputs prevent projects from sharing parquet with incompatible entity resolution, provenance, or QC results.</p>
 <p>The key formula is <code>mkhash(f"{mkhash(section)}:{content_digest}")</code>. Build-mode flags add their own filename suffixes (<code>.head</code>, <code>.release</code>, <code>.qc</code>, or <code>.linkouts</code>, concatenated when several are active) before the <code>.parquet</code> extension; they do not change the digest formula.</p>
 <hr />
 <h2 id="namespace_uuid-rust-extension-tablassertrs">namespace_uuid() <em>(Rust extension: <code>tablassert.rs</code>)</em><a class="headerlink" href="#namespace_uuid-rust-extension-tablassertrs" title="Permanent link">&para;</a></h2>

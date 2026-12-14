@@ -1587,7 +1587,12 @@ costly stage of the cascade.</p>
 <p><strong>Lazy-loaded</strong> on the first <code>fullmap_audit()</code> call that reaches the embedding stage via <code>get_sapbert()</code>, then cached globally for the lifetime of the process.</p>
 <h3 id="model-caching">Model Caching<a class="headerlink" href="#model-caching" title="Permanent link">&para;</a></h3>
 <p><code>get_sapbert()</code> loads the model from the local cache when present; otherwise it downloads <code>RenaissanceComputing/SapBERT-PubMedBERT-BabelSynonyms-v2026-07-22</code> and saves it for future runs.</p>
-<p><strong>Cache location:</strong> <code>.tablassert/sapbert-babel-v2026-07-22/</code> on disk (<code>qc.MODEL</code>); the loaded model object is also cached in memory for the lifetime of the process. Existing <code>.tablassert/sapbert-babel/</code> (Babel 2025-01-23 checkpoint) and <code>.tablassert/sapbert/</code> (base checkpoint) directories are stale; they can be deleted.</p>
+<p><strong>Cache location:</strong> <code>~/.config/tablassert/models/sapbert-babel-v2026-07-22/</code> on disk (<code>qc.MODEL</code>); the loaded
+model object is also cached in memory for the lifetime of the process. Absolute <code>XDG_CONFIG_HOME</code>
+and <code>TABLASSERT_HOME</code> values relocate the parent workspace. Legacy local model caches can be moved
+with <code>tablassert migrate-workspace .tablassert --dry-run</code> first, then the same command without
+<code>--dry-run</code>. Existing <code>.tablassert/sapbert-babel/</code> (Babel 2025-01-23 checkpoint) and
+<code>.tablassert/sapbert/</code> (base checkpoint) directories are stale; they can be deleted.</p>
 <h3 id="example-usage">Example Usage<a class="headerlink" href="#example-usage" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tablassert.qc</span><span class="w"> </span><span class="kn">import</span> <span class="n">fullmap_audit</span>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">polars</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pl</span>
