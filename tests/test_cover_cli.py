@@ -544,7 +544,7 @@ def test_build_fullmap_force_build_passes_the_resolved_downloader_choice(tmp_pat
                 3,
                 cli.build_fullmap_pipeline,
                 output,
-                {"cache": cache, "version": "v", "aria2c": expected, "taxon_allowlist": cli.load_taxon_allowlist()},
+                {"cache": cache, "version": "v", "aria2c": expected, "taxon_allowlist": cli.load_taxon_allowlist(), "cleanup_downloads": False},
             )
         ]
 
@@ -1444,7 +1444,7 @@ def test_build_fullmap_command_falls_back_to_build_on_prebuilt_unavailable(tmp_p
         3,
         cli.build_fullmap_pipeline,
         output,
-        {"cache": cache, "version": "v", "aria2c": True, "taxon_allowlist": cli.load_taxon_allowlist()},
+        {"cache": cache, "version": "v", "aria2c": True, "taxon_allowlist": cli.load_taxon_allowlist(), "cleanup_downloads": False},
     )
 
 

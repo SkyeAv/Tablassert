@@ -54,6 +54,7 @@ tablassert build-fullmap [ARGS]
 | `--cache`, `-c` | Path | No | `<workspace>/fullmap/downloads` | Directory for downloaded BABEL files when building from scratch (`classes/`, `synonyms/`) |
 | `--babel-version`, `-v` | str | No | `2026jul22` | BABEL snapshot date to fetch (a RENCI stamp, **not** Tablassert's version) |
 | `--force`, `-f` | Flag | No | `False` | Skip the prebuilt download and always rebuild from BABEL outputs |
+| `--cleanup-downloads` | Flag | No | `False` | Delete BABEL inputs used by a successful source build |
 
 ```bash
 # Default: download the prebuilt fullmap.tar.zst for this version and extract it (fast)
@@ -97,6 +98,11 @@ rather than being silently rescued by the Python downloader.
 A database already present at `--output` is reused only when it carries that same allowlist identity;
 an unfiltered (or differently filtered) leftover from an older Tablassert is rebuilt, with a warning.
 Pass `--force` to rebuild unconditionally.
+
+Use `--cleanup-downloads` to remove the BABEL inputs after a successful source build, including
+reused downloads. Failed source builds leave their downloads in place for retry. Do not use this
+flag while another build uses the same download cache. Prebuilt archives are removed after
+successful extraction regardless of this flag.
 
 A from-scratch build parallelizes automatically. On Linux the worker count is
 `min(available_CPUs, MemAvailable_GB / 2)`, read from `/proc/meminfo`, so each worker is budgeted 2 GB

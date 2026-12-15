@@ -45,7 +45,7 @@ records its allowlist identity in `META.taxon_allowlist`, and that identity gate
   otherwise it is rebuilt.
 
 See the [build-fullmap CLI reference](cli.md#build-fullmap) for the complete flag table (output path,
-cache directory, BABEL snapshot version, and the `--force` / `-f` rebuild flag), their defaults, and
+cache directory, BABEL snapshot version, `--force` / `-f`, and `--cleanup-downloads`), their defaults, and
 more examples.
 
 By default, `build-fullmap` first downloads a **prebuilt** database published for this Tablassert
@@ -66,6 +66,11 @@ version it falls back the same way; `--force` / `-f` skips the prebuilt attempt 
 When the optional `[aria2]` extra is installed, the bundled aria2c from that extra accelerates
 **either** download automatically, and
 the Python downloader is used otherwise.
+
+To reclaim disk space, pass `--cleanup-downloads`. A successful source build deletes the BABEL files
+it used, including cache hits; a failed source build keeps them for retry. Do not use the flag
+while another build uses the same cache. A successfully extracted prebuilt archive is removed
+regardless of this flag.
 
 Two facts matter most when planning a build:
 

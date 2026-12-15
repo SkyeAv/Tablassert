@@ -1517,6 +1517,8 @@ def build_fullmap_pipeline(
     version: str = BABEL_VERSION,
     aria2c: bool = False,
     taxon_allowlist: list[int] | None = None,
+    *,
+    cleanup_downloads: bool = False,
 ) -> None:
     """Build an embedded fullmap redb database from BABEL outputs.
 
@@ -1531,6 +1533,7 @@ def build_fullmap_pipeline(
         aria2c: Use the bundled aria2c binary from the optional ``[aria2]`` extra for downloads when true.
         taxon_allowlist: NCBI taxon IDs passed to Rust before interning; ``None`` builds
             an unfiltered database (``build-fullmap`` always passes the built-in list).
+        cleanup_downloads: Remove BABEL inputs after a successful database build.
     """
     from tablassert import rs
 
@@ -1575,6 +1578,11 @@ def build_fullmap_pipeline(
     on_progress = progress.dynamic_loop("Build")
     rs.build_fullmap_db(output, class_files, synonym_files, progress=on_progress, taxon_allowlist=taxon_allowlist)
     progress.end_section_task()
+    if cleanup_downloads:
+        output_path: Path = output.resolve()
+        for path in chain(class_files, synonym_files):
+            if path.resolve() != output_path:
+                path.unlink(missing_ok=True)
 
     logger.info(
         "Built fullmap v{version}: {classes} classes, {synonyms} synonyms -> {output}",
@@ -1614,6 +1622,8 @@ def build_fullmap(
     # without ever running the command. -v keeps the short form.
     version: Annotated[str, cyclopts.Parameter(name=["--babel-version", "-v"])] = BABEL_VERSION,
     force: Annotated[bool, cyclopts.Parameter(name=["--force", "-f"], negative="")] = False,
+    *,
+    cleanup_downloads: Annotated[bool, cyclopts.Parameter(name="--cleanup-downloads", negative="")] = False,
 ) -> None:
     """Build an embedded fullmap redb database, or download a prebuilt one from RENCI.
 
@@ -1644,6 +1654,8 @@ def build_fullmap(
         version: BABEL snapshot date to fetch via ``--babel-version`` (a RENCI stamp, NOT
             Tablassert's version).
         force: Skip the prebuilt download and always rebuild from BABEL outputs.
+        cleanup_downloads: Delete BABEL files used by a successful source build.
+            Do not use while another build is using the same download cache.
     """
     allowlist_ids: list[int] = load_taxon_allowlist()
     # Reuse the database already at --output ONLY when it carries the current allowlist
@@ -1680,7 +1692,16 @@ def build_fullmap(
             return
         except PrebuiltFullmapUnavailable as exc:
             logger.warning("Prebuilt fullmap unavailable ({reason}); building from BABEL outputs.", reason=exc)
-    run(3, build_fullmap_pipeline, output, cache=cache, version=version, aria2c=use_aria2c, taxon_allowlist=allowlist_ids)
+    run(
+        3,
+        build_fullmap_pipeline,
+        output,
+        cache=cache,
+        version=version,
+        aria2c=use_aria2c,
+        taxon_allowlist=allowlist_ids,
+        cleanup_downloads=cleanup_downloads,
+    )
 
 
 @APP.command(name="workspace")
