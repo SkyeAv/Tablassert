@@ -1597,9 +1597,10 @@ and the docs build live in <a href="../development/">Development</a> and
 <code>main</code>, re-run Method 3's <code>uv sync</code> and <code>maturin develop</code>.</p>
 <h2 id="runtime-workspace">Runtime workspace<a class="headerlink" href="#runtime-workspace" title="Permanent link">&para;</a></h2>
 <p>Runtime artifacts are user-global, not project-local. The default root is <code>~/.config/tablassert</code>.
-An absolute <code>XDG_CONFIG_HOME</code> changes the parent directory, and a non-empty absolute
-<code>TABLASSERT_HOME</code> takes precedence:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">TABLASSERT_HOME</span><span class="o">=</span>/absolute/path/to/tablassert
+An absolute <code>XDG_CONFIG_HOME</code> changes the parent directory. A non-empty absolute
+<code>TABLASSERT_DIR</code> replaces the whole directory and takes precedence over <code>TABLASSERT_HOME</code> and
+<code>XDG_CONFIG_HOME</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">TABLASSERT_DIR</span><span class="o">=</span>/absolute/path/to/tablassert
 </code></pre></div>
 <p><code>tablassert workspace</code> initializes the layout and prints the resolved root. Shared compiled-subgraph
 parquet lives in <code>store/</code>, logs in <code>log/</code>, and the QC model in <code>models/sapbert-babel-v2026-07-22/</code>; migrated

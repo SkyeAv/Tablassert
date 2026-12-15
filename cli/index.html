@@ -2023,8 +2023,9 @@ once a model release drops the requirement.</p>
 <hr />
 <h2 id="workspace">workspace<a class="headerlink" href="#workspace" title="Permanent link">&para;</a></h2>
 <p>Use this to initialize the user-global runtime workspace and print its resolved path. The default is
-<code>~/.config/tablassert</code>; an absolute <code>XDG_CONFIG_HOME</code> changes the parent directory, and a non-empty
-absolute <code>TABLASSERT_HOME</code> takes precedence.</p>
+<code>~/.config/tablassert</code>; an absolute <code>XDG_CONFIG_HOME</code> changes the parent directory, a non-empty
+absolute <code>TABLASSERT_HOME</code> overrides that, and a non-empty absolute <code>TABLASSERT_DIR</code> takes precedence
+over both.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>tablassert<span class="w"> </span>workspace
 </code></pre></div>
 <p>This command has no command-specific flags. It creates private <code>store/</code>, <code>log/</code>, <code>models/</code>, and
@@ -2057,9 +2058,10 @@ Run it after changing an override to inspect where subsequent builds will write.
 </tbody>
 </table>
 <p>Set an override for an entire shell session:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">TABLASSERT_HOME</span><span class="o">=</span>/absolute/path/to/tablassert
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">TABLASSERT_DIR</span><span class="o">=</span>/absolute/path/to/tablassert
 </code></pre></div>
-<p>A relative or empty <code>TABLASSERT_HOME</code> fails with <code>workspace-invalid-home</code> rather than silently
+<p>A relative or empty <code>TABLASSERT_DIR</code> fails with <code>workspace-invalid-dir</code>, and a relative or empty
+<code>TABLASSERT_HOME</code> fails with <code>workspace-invalid-home</code>, rather than silently
 creating a hidden directory in the current project.</p>
 <hr />
 <h2 id="typical-workflow">Typical workflow<a class="headerlink" href="#typical-workflow" title="Permanent link">&para;</a></h2>
