@@ -103,6 +103,7 @@ TablassertErrorCodes = Literal[
     "uuid-merge-without-fields",
     "network-transient",
     "infores-registry-unreadable",
+    "workspace-invalid-dir",
     "workspace-invalid-home",
     "workspace-source-invalid",
     "workspace-project-invalid",

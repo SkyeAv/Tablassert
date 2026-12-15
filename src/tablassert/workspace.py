@@ -36,11 +36,12 @@ configuration and does not need to be checked into version control.
 ## Location overrides
 
 The default is `~/.config/tablassert`. An absolute `XDG_CONFIG_HOME` changes the
-parent directory. `TABLASSERT_HOME` takes precedence and must be a non-empty
-absolute path after `~` expansion.
+parent directory. `TABLASSERT_DIR` replaces the whole directory and takes precedence
+over everything else. The older `TABLASSERT_HOME` is still honored below it. Either
+override must be a non-empty absolute path after `~` expansion.
 
 ```bash
-export TABLASSERT_HOME=/absolute/path/to/tablassert
+export TABLASSERT_DIR=/absolute/path/to/tablassert
 ```
 
 ## Inspect or initialize

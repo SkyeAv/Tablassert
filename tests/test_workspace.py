@@ -32,6 +32,7 @@ def test_workspace_root_defaults_to_xdg_config_directory(monkeypatch: pytest.Mon
     WHY: a build invoked from different projects must still use the same workspace,
     rather than silently recreating hidden state in each current directory.
     """
+    monkeypatch.delenv("TABLASSERT_DIR", raising=False)
     monkeypatch.delenv("TABLASSERT_HOME")
     monkeypatch.delenv("XDG_CONFIG_HOME")
     assert utils.workspace_root() == Path.home() / ".config" / "tablassert"
@@ -43,6 +44,7 @@ def test_workspace_root_honors_absolute_xdg_config_home(monkeypatch: pytest.Monk
     WHY: this is the standard user-level override documented by the XDG Base
     Directory Specification and avoids hardcoding one home-layout assumption.
     """
+    monkeypatch.delenv("TABLASSERT_DIR", raising=False)
     monkeypatch.delenv("TABLASSERT_HOME")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     assert utils.workspace_root() == tmp_path / "xdg" / "tablassert"
@@ -55,20 +57,48 @@ def test_workspace_root_ignores_empty_or_relative_xdg_config_home(monkeypatch: p
     WHY: the XDG specification declares relative values invalid, and silently making
     them cwd-relative would recreate the local hidden-directory problem.
     """
+    monkeypatch.delenv("TABLASSERT_DIR", raising=False)
     monkeypatch.delenv("TABLASSERT_HOME")
     monkeypatch.setenv("XDG_CONFIG_HOME", value)
     assert utils.workspace_root() == Path.home() / ".config" / "tablassert"
 
 
 def test_tablassert_home_takes_precedence_and_expands_user(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """TABLASSERT_HOME is the highest-priority workspace override.
+    """TABLASSERT_HOME remains a compatible override above XDG_CONFIG_HOME.
 
-    WHY: test workers, containers, and users with large shared caches need one
-    application-specific override even when their global XDG location is set.
+    WHY: existing test workers, containers, and users with large shared caches must
+    keep working after TABLASSERT_DIR becomes the preferred variable.
     """
+    monkeypatch.delenv("TABLASSERT_DIR", raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "ignored"))
     monkeypatch.setenv("TABLASSERT_HOME", "~/custom-tablassert")
     assert utils.workspace_root() == Path.home() / "custom-tablassert"
+
+
+def test_tablassert_dir_takes_precedence_over_home_and_xdg(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """TABLASSERT_DIR is the highest-priority workspace override.
+
+    WHY: users need one explicit variable that replaces the ~/.config-based directory
+    even when an older TABLASSERT_HOME or XDG_CONFIG_HOME setting is still exported.
+    """
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("TABLASSERT_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("TABLASSERT_DIR", "~/tablassert-dir")
+    assert utils.workspace_root() == Path.home() / "tablassert-dir"
+
+
+@pytest.mark.parametrize("value", ["", "relative", "./relative", "~tablassert-user-that-does-not-exist-71f34c"])
+def test_tablassert_dir_rejects_empty_or_relative_values(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, value: str) -> None:
+    """An invalid TABLASSERT_DIR fails instead of falling back to TABLASSERT_HOME.
+
+    WHY: falling back would hide a typo and write large artifacts to a different directory.
+    """
+    monkeypatch.setenv("TABLASSERT_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("TABLASSERT_DIR", value)
+    with pytest.raises(TablassertError) as excinfo:
+        utils.workspace_root()
+    assert excinfo.value.code == "workspace-invalid-dir"
+    assert "TABLASSERT_DIR" in str(excinfo.value)
 
 
 @pytest.mark.parametrize("value", ["", "relative", "./relative", "~tablassert-user-that-does-not-exist-71f34c"])
@@ -77,6 +107,7 @@ def test_tablassert_home_rejects_empty_or_relative_values(monkeypatch: pytest.Mo
 
     WHY: a typo must never write artifacts to an unexpected local or global path.
     """
+    monkeypatch.delenv("TABLASSERT_DIR", raising=False)
     monkeypatch.setenv("TABLASSERT_HOME", value)
     with pytest.raises(TablassertError) as excinfo:
         utils.workspace_root()
@@ -132,6 +163,7 @@ def test_initialize_workspace_creates_private_layout_and_preserves_readme(
         "log/",
         "models/sapbert-babel-v2026-07-22/",
         "projects/",
+        "TABLASSERT_DIR",
         "TABLASSERT_HOME",
         "XDG_CONFIG_HOME",
         "--dry-run",
@@ -269,8 +301,9 @@ def test_cli_empty_dry_run_reports_no_entries_without_side_effects(
     assert source.is_dir()
 
 
-def test_real_cli_dry_run_has_no_workspace_side_effects(tmp_path: Path) -> None:
-    """A subprocess CLI dry-run must not create its configured global root.
+@pytest.mark.parametrize("override_variable", ["TABLASSERT_HOME", "TABLASSERT_DIR"])
+def test_real_cli_dry_run_has_no_workspace_side_effects(tmp_path: Path, override_variable: str) -> None:
+    """A subprocess CLI dry-run must honor either override without creating its global root.
 
     WHY: importing the CLI pulls in path and logging modules. This guards the boundary
     that neither module may create directories before the command explicitly acts.
@@ -279,7 +312,8 @@ def test_real_cli_dry_run_has_no_workspace_side_effects(tmp_path: Path) -> None:
     (source / "store").mkdir(parents=True)
     (source / "store" / "section.parquet").write_bytes(b"source")
     global_root: Path = tmp_path / "global"
-    env: dict[str, str] = {**os.environ, "TABLASSERT_HOME": str(global_root)}
+    env: dict[str, str] = {key: value for key, value in os.environ.items() if key not in {"TABLASSERT_DIR", "TABLASSERT_HOME"}}
+    env[override_variable] = str(global_root)
     result: subprocess.CompletedProcess[str] = subprocess.run(
         [
             sys.executable,
@@ -295,6 +329,7 @@ def test_real_cli_dry_run_has_no_workspace_side_effects(tmp_path: Path) -> None:
         check=True,
     )
     assert "Dry run" in result.stdout
+    assert str(global_root) in result.stdout
     assert not global_root.exists()
     assert (source / "store" / "section.parquet").read_bytes() == b"source"
 

@@ -408,8 +408,9 @@ once a model release drops the requirement.
 ## workspace
 
 Use this to initialize the user-global runtime workspace and print its resolved path. The default is
-`~/.config/tablassert`; an absolute `XDG_CONFIG_HOME` changes the parent directory, and a non-empty
-absolute `TABLASSERT_HOME` takes precedence.
+`~/.config/tablassert`; an absolute `XDG_CONFIG_HOME` changes the parent directory, a non-empty
+absolute `TABLASSERT_HOME` overrides that, and a non-empty absolute `TABLASSERT_DIR` takes precedence
+over both.
 
 ```bash
 tablassert workspace
@@ -429,10 +430,11 @@ Run it after changing an override to inspect where subsequent builds will write.
 Set an override for an entire shell session:
 
 ```bash
-export TABLASSERT_HOME=/absolute/path/to/tablassert
+export TABLASSERT_DIR=/absolute/path/to/tablassert
 ```
 
-A relative or empty `TABLASSERT_HOME` fails with `workspace-invalid-home` rather than silently
+A relative or empty `TABLASSERT_DIR` fails with `workspace-invalid-dir`, and a relative or empty
+`TABLASSERT_HOME` fails with `workspace-invalid-home`, rather than silently
 creating a hidden directory in the current project.
 
 ---

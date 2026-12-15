@@ -146,11 +146,12 @@ and the docs build live in [Development](development.md) and
 ## Runtime workspace
 
 Runtime artifacts are user-global, not project-local. The default root is `~/.config/tablassert`.
-An absolute `XDG_CONFIG_HOME` changes the parent directory, and a non-empty absolute
-`TABLASSERT_HOME` takes precedence:
+An absolute `XDG_CONFIG_HOME` changes the parent directory. A non-empty absolute
+`TABLASSERT_DIR` replaces the whole directory and takes precedence over `TABLASSERT_HOME` and
+`XDG_CONFIG_HOME`:
 
 ```bash
-export TABLASSERT_HOME=/absolute/path/to/tablassert
+export TABLASSERT_DIR=/absolute/path/to/tablassert
 ```
 
 `tablassert workspace` initializes the layout and prints the resolved root. Shared compiled-subgraph

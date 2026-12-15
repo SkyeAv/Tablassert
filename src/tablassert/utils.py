@@ -2,30 +2,39 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from tablassert import rs
 from tablassert.errors import SourceFileError, TablassertError
 
 
+def _explicit_workspace(name: str, code: Literal["workspace-invalid-dir", "workspace-invalid-home"]) -> Path | None:
+    """Return a validated absolute workspace override, or ``None`` when it is unset."""
+    override: str | None = os.environ.get(name)
+    if override is None:
+        return None
+    try:
+        path: Path = Path(override).expanduser()
+    except (OSError, RuntimeError) as exc:
+        raise TablassertError(f"{name} is invalid: {override!r} ({exc})", code=code) from exc
+    if not override or not path.is_absolute():
+        raise TablassertError(f"{name} must be a non-empty absolute path after ~ expansion; got {override!r}", code=code)
+    return path
+
+
 def workspace_root() -> Path:
     """Resolve the user-global Tablassert workspace without creating it.
 
-    ``TABLASSERT_HOME`` is an explicit, application-specific override and must be
-    absolute after expanding ``~``. Otherwise an absolute ``XDG_CONFIG_HOME`` is
-    honored; empty or relative XDG values fall back to ``~/.config`` as required by
-    the XDG Base Directory Specification.
+    ``TABLASSERT_DIR`` is the highest-priority application-specific override.
+    ``TABLASSERT_HOME`` remains supported below it. Both must be absolute after
+    expanding ``~``. Otherwise an absolute ``XDG_CONFIG_HOME`` is honored; empty or
+    relative XDG values fall back to ``~/.config`` as required by the XDG Base
+    Directory Specification.
     """
-    override: str | None = os.environ.get("TABLASSERT_HOME")
-    if override is not None:
-        try:
-            path: Path = Path(override).expanduser()
-        except (OSError, RuntimeError) as exc:
-            raise TablassertError(f"TABLASSERT_HOME is invalid: {override!r} ({exc})", code="workspace-invalid-home") from exc
-        if not override or not path.is_absolute():
-            raise TablassertError(
-                f"TABLASSERT_HOME must be a non-empty absolute path after ~ expansion; got {override!r}", code="workspace-invalid-home"
-            )
+    path: Path | None = _explicit_workspace("TABLASSERT_DIR", "workspace-invalid-dir")
+    if path is None:
+        path = _explicit_workspace("TABLASSERT_HOME", "workspace-invalid-home")
+    if path is not None:
         return path
 
     xdg_config: str = os.environ.get("XDG_CONFIG_HOME", "")
