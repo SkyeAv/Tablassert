@@ -9,6 +9,7 @@ import pytest
 
 # Redirect global path constants before any test module imports Tablassert.
 # Each xdist worker gets its own root, and no test can touch the developer's real home.
+os.environ.pop("TABLASSERT_DIR", None)
 os.environ["TABLASSERT_HOME"] = tempfile.mkdtemp(prefix="tablassert-test-workspace-")
 
 
