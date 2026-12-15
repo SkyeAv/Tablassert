@@ -13,7 +13,7 @@ import pytest
 import tablassert.cli as cli
 import tablassert.fullmap as fullmap
 import tablassert.lib as lib
-from tablassert import rs
+from tablassert import rs, utils
 from tablassert.biolink import Categories
 from tablassert.cli import build_fullmap
 from tablassert.errors import TablassertError
@@ -1400,7 +1400,9 @@ def test_build_fullmap_cli_function_smoke(tmp_path: Path, monkeypatch: pytest.Mo
 
     build_fullmap(output=output, version="test-version", force=True)
 
-    assert downloaded_paths == [Path("fullmap/downloads/classes/classes.ndjson"), Path("fullmap/downloads/synonyms/HGNC.ndjson")]
+    # The default cache is global, not cwd-relative, so projects share one BABEL download set.
+    assert downloaded_paths == [utils.FULLMAP_DOWNLOADS / "classes" / "classes.ndjson", utils.FULLMAP_DOWNLOADS / "synonyms" / "HGNC.ndjson"]
+    assert not (tmp_path / "fullmap").exists()
     rows: list[dict[str, Any]] = rs.lookup_fullmap_terms(output, ["brca1"])
     assert rows[0]["CURIE"] == "HGNC:1100"
 
