@@ -10,7 +10,7 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 - [README](README.md): high-level overview, install snippets, and one-command graph build.
 - [Documentation Site Home](docs/index.md): docs landing page and navigation context.
 - [Installation Guide](docs/installation.md): three install paths (PyPI, GitHub main, development from source), platform and Rust-toolchain notes, and the missing-extra behavior. Optional extras: `cli`, `rt`, `aria2`, `qc`, `log`, and `excel`.
-- [CLI Reference](docs/cli.md): the seven commands (`build-fullmap`, `build-kg`, `migrate-workspace`, `quick-map`, `validate`, `validate-kgx`, and `workspace`) plus the app-level `--version` flag.
+- [CLI Reference](docs/cli.md): the eight commands (`build-fullmap`, `build-kg`, `draft`, `migrate-workspace`, `quick-map`, `validate`, `validate-kgx`, and `workspace`) plus the app-level `--version` flag.
 - [Tutorial](docs/tutorial.md): first end-to-end run from CSV input to KGX NDJSON output.
 
 ## YAML Authoring
