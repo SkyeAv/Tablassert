@@ -1046,6 +1046,11 @@ def init(
     tables_dir: Path = target_dir / "tables"
     table_path: Path = tables_dir / "table.yaml"
 
+    file_conflicts: list[Path] = [conflict for conflict in (target_dir, tables_dir) if conflict.exists() and not conflict.is_dir()]
+    if file_conflicts:
+        print(f"tablassert init: {file_conflicts[0]} exists and is not a directory.", file=sys.stderr)
+        raise SystemExit(1)
+
     if not force and (graph_path.exists() or table_path.exists()):
         existing: Path = graph_path if graph_path.exists() else table_path
         print(f"tablassert init: {existing} already exists (use --force to overwrite).", file=sys.stderr)

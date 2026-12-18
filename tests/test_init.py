@@ -46,3 +46,19 @@ def test_init_refuses_overwrite_without_force(tmp_path: Path) -> None:
 
     APP(["init", str(project_dir), "--force"], exit_on_error=False, result_action="return_value")
     assert (project_dir / "graph.yaml").is_file()
+
+
+def test_init_reports_path_conflicts_as_cli_error(tmp_path: Path) -> None:
+    blocker = tmp_path / "demo"
+    blocker.write_text("not a directory", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as exc:
+        APP(["init", str(blocker)], exit_on_error=False, result_action="return_value")
+    assert exc.value.code == 1
+
+    project_dir = tmp_path / "nested"
+    project_dir.mkdir()
+    (project_dir / "tables").write_text("not a directory", encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        APP(["init", str(project_dir)], exit_on_error=False, result_action="return_value")
+    assert exc.value.code == 1
