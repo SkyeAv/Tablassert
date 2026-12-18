@@ -35,6 +35,7 @@ EXTRA_PACKAGES: Final[dict[str, dict[str, str]]] = {
     "qc": {"sklearn": "scikit-learn", "sentence_transformers": "sentence-transformers"},
     "log": {"loguru": "loguru"},
     "excel": {"fastexcel": "fastexcel"},
+    "hf": {"huggingface_hub": "huggingface-hub"},
 }
 
 # Import name -> owning extra, derived so the two can never drift apart.
@@ -48,6 +49,7 @@ FEATURES: Final[dict[str, str]] = {
     "qc": "the QC audit",
     "log": "file and progress logging",
     "excel": "Excel input",
+    "hf": "Hugging Face Hub dataset export",
 }
 
 
