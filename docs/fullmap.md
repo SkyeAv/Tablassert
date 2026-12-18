@@ -151,7 +151,7 @@ override only when targeting an unusual machine.
 
 ## Output Artifact
 
-A primary redb file (default `~/.config/tablassert/fullmap/data/fullmap.redb`, under the
+A primary redb file (default `<workspace>/fullmap/data/fullmap.redb`, where `<workspace>` is the
 [global workspace](cli.md#workspace)) plus its sibling RECORDS shard files
 (`fullmap.s0.redb` ... `fullmap.s15.redb`, one per shard, named after the output
 file stem in the same directory). The shard count is fixed at 16 (the read path
