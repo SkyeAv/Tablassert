@@ -449,3 +449,53 @@ def test_compose_validation_rejects_reserved_composed_duplicate_right_missing_co
     ).collect()
     assert df["a__column_1"].to_list() == ["G1", "G2"]
     assert df["b__column_2"].to_list() == ["BRCA1", None]
+
+
+def test_compose_rejects_declared_sources_missing_from_compose_plan(tmp_path: Path) -> None:
+    base_prov = {"repo": "PMID", "publication": "12345678"}
+    src_a = {"kind": "text", "local": "a.tsv", "url": ["https://example.org/a.tsv"]}
+    src_b = {"kind": "text", "local": "b.tsv", "url": ["https://example.org/b.tsv"]}
+    src_c = {"kind": "text", "local": "c.tsv", "url": ["https://example.org/c.tsv"]}
+    stmt = {"subject": {"method": "column", "encoding": "A"}, "predicate": "associated_with", "object": {"method": "column", "encoding": "B"}}
+
+    # `c` is declared but never joined: reject instead of scanning and dropping it.
+    with pytest.raises(pydantic.ValidationError, match="compose-unused-source"):
+        Section.model_validate(
+            {
+                "sources": {"a": src_a, "b": src_b, "c": src_c},
+                "compose": [{"left": "a", "right": "b", "how": "left", "on": "A"}],
+                "statement": stmt,
+                "provenance": base_prov,
+            }
+        )
+    with pytest.raises(TablassertError, match="compose-unused-source"):
+        compose_sources({"a": src_a, "b": src_b, "c": src_c}, [{"left": "a", "right": "b", "how": "left", "on": "A"}])
+
+    # A complete three-source plan validates.
+    section = Section.model_validate(
+        {
+            "sources": {"a": src_a, "b": src_b, "c": src_c},
+            "compose": [{"left": "a", "right": "b", "how": "left", "on": "A"}, {"left": "composed", "right": "c", "how": "anti", "on": "A"}],
+            "statement": stmt,
+            "provenance": base_prov,
+        }
+    )
+    assert [step.right for step in section.compose or []] == ["b", "c"]
+
+    # Runtime parity: a valid three-source plan still composes all declared sources.
+    f1 = tmp_path / "f1.tsv"
+    f1.write_text("G1\tD1\nG2\tD2\n", encoding="utf-8")
+    f2 = tmp_path / "f2.tsv"
+    f2.write_text("G1\tBRCA1\nG2\tTP53\n", encoding="utf-8")
+    f3 = tmp_path / "f3.tsv"
+    f3.write_text("G2\n", encoding="utf-8")
+    df = compose_sources(
+        {
+            "a": {"kind": "text", "local": str(f1), "delimiter": "\t"},
+            "b": {"kind": "text", "local": str(f2), "delimiter": "\t"},
+            "c": {"kind": "text", "local": str(f3), "delimiter": "\t"},
+        },
+        [{"left": "a", "right": "b", "how": "left", "on": "A"}, {"left": "composed", "right": "c", "how": "anti", "on": "A"}],
+    ).collect()
+    assert df["a__column_1"].to_list() == ["G1"]
+    assert df["b__column_2"].to_list() == ["BRCA1"]

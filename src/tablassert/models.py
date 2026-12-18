@@ -1138,6 +1138,14 @@ class Section(TablaBase):
                         f"Column encoding {enc.encoding!r} references source {alias!r}, which is not retained in the composed frame (available: {sorted(available)}).",
                         code="compose-bad-chain",
                     )
+        used_right: set[str] = {step.right for step in (self.compose or ())}
+        unused_sources: list[str] = sorted(known - {primary_alias} - used_right)
+        if unused_sources:
+            raise TablassertValidationError(
+                f"`sources` declares {unused_sources} but no `compose` step joins them as `right`, so their rows would be "
+                "silently dropped while their provenance is still emitted; add a `compose` step for each declared source.",
+                code="compose-unused-source",
+            )
         return self
 
     @model_validator(mode="after")

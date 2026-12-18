@@ -99,6 +99,7 @@ TablassertErrorCodes = Literal[
     "compose-bad-chain",
     "compose-bad-on",
     "compose-unmatched-primary-row",
+    "compose-unused-source",
     "encoding-unknown-source",
     "rig-bad-infores",
     "rig-bad-artifact-url",

@@ -1617,6 +1617,14 @@ def compose_sources(sources: dict[str, dict[str, Any]], compose: list[dict[str, 
                         code="compose-bad-chain",
                     )
                 available.add(right_name)
+        used_right: set[str] = {str(step["right"]) for step in compose}
+        unused_sources: list[str] = sorted(set(ordered_aliases) - {primary_alias} - used_right)
+        if unused_sources:
+            raise TablassertError(
+                f"`sources` declares {unused_sources} but no `compose` step joins them as `right`, so their rows would be "
+                "silently dropped while their provenance is still emitted; add a `compose` step for each declared source.",
+                code="compose-unused-source",
+            )
 
     frames: dict[str, pl.LazyFrame] = {}
     for alias in ordered_aliases:
@@ -1657,14 +1665,23 @@ def compose_sources(sources: dict[str, dict[str, Any]], compose: list[dict[str, 
         if how in ("semi", "anti"):
             composed = left_lf.join(right_lf, left_on=left_on, right_on=right_on, how=how, maintain_order="left")
         elif how in ("right", "full"):
-            composed = left_lf.join(right_lf, left_on=left_on, right_on=right_on, how=how, coalesce=False, maintain_order="left_right")
-            unmatched: int = composed.filter(pl.col("extracted_from_row_number").is_null()).select(pl.len()).collect().item()
+            # Key-only anti join narrows the unmatched-right check to the join keys, so the
+            # right/full join itself is materialized once by downstream consumers rather than
+            # being collected here for validation and then re-executed.
+            unmatched: int = (
+                right_lf.select(pl.col(right_on).alias("__compose_unmatched_key"))
+                .join(left_lf.select(pl.col(left_on).alias("__compose_unmatched_key")).unique(), on="__compose_unmatched_key", how="anti")
+                .select(pl.len())
+                .collect()
+                .item()
+            )
             if unmatched > 0:
                 raise TablassertError(
                     f"`compose[{i}]` ({how} join) produced {unmatched} unmatched right-only row(s) without a primary-source "
                     "`extracted_from_row_number`; ensure every right row matches the primary source or use `left`/`inner`.",
                     code="compose-unmatched-primary-row",
                 )
+            composed = left_lf.join(right_lf, left_on=left_on, right_on=right_on, how=how, coalesce=False, maintain_order="left_right")
         else:
             composed = left_lf.join(right_lf, left_on=left_on, right_on=right_on, how=how, coalesce=False, maintain_order="left")
     return composed
