@@ -22,7 +22,7 @@ concurrency:
 env:
   # The QC-enabled Python-syncing jobs install this EXACT set and share one warm uv cache.
   # python-315-test overrides it because the QC native stack lacks 3.15 wheels.
-  SYNC_ARGS: --no-default-groups --group ci --extra cli --extra qc --extra log --extra excel
+  SYNC_ARGS: --no-default-groups --group ci --extra cli --extra qc --extra log --extra excel --extra webui
 
 jobs:
   # Release gate: a pyproject.toml push that does not change project.version (a dependency
@@ -185,7 +185,7 @@ jobs:
     needs: [release-gate]
     if: needs.release-gate.outputs.run == 'true'
     env:
-      SYNC_ARGS: --no-default-groups --group test --extra cli --extra log --extra excel
+      SYNC_ARGS: --no-default-groups --group test --extra cli --extra log --extra excel --extra webui
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -236,3 +236,40 @@ jobs:
           args: rust/
       - name: Cargo test
         run: cargo test --manifest-path rust/Cargo.toml
+
+  webui-frontend:
+    name: webui-frontend
+    runs-on: ubuntu-latest
+    needs: [release-gate]
+    if: needs.release-gate.outputs.run == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+      - name: Check TypeScript/TSX formatting
+        working-directory: frontend
+        run: bun run format:check
+      - name: Lint TypeScript/TSX
+        working-directory: frontend
+        run: bun run lint
+      - name: Typecheck SolidJS 2.0 frontend
+        working-directory: frontend
+        run: bun run typecheck
+      - name: Build static Web UI bundle
+        working-directory: frontend
+        run: bun run build
+      - name: Verify committed Web UI bundle is up to date
+        run: |
+          git diff --exit-code -- src/tablassert/_webui_dist
+          test -z "$(git status --porcelain -- src/tablassert/_webui_dist)"
+      - name: Run frontend tests
+        working-directory: frontend
+        run: bun test
