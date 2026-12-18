@@ -101,6 +101,9 @@ log = [
 excel = [
     "fastexcel>=0.21.0",
 ]
+iceberg = [
+    "pyiceberg>=0.9.0",
+]
 
 [dependency-groups]
 test = [
