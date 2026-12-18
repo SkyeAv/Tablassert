@@ -262,3 +262,55 @@ def test_live_fetch_pinned_github_template(tmp_path: Path) -> None:
     assert isinstance(doc.get("template"), dict)
     assert len(digest) == 64
     assert len(list(tmp_path.glob("*.yaml"))) == 1
+
+
+def test_to_sections_selects_named_key_and_rejects_missing_or_invalid_select(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Resp(BytesIO):
+        def __enter__(self) -> _Resp:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    remote_yaml = b"""gene_disease:
+  statement:
+    subject:
+      method: column
+      encoding: A
+    predicate: associated_with
+    object:
+      method: column
+      encoding: B
+template:
+  statement:
+    predicate: related_to
+"""
+    monkeypatch.setattr(ingests, "urlopen", lambda _req, timeout=30: _Resp(remote_yaml))
+    cache_dir = tmp_path / "cache"
+    table_path = tmp_path / "table.yaml"
+    spec = "github:org/repo/gene.yaml@v1"
+
+    sections = ingests.to_sections({"template": {"from": spec, "select": "gene_disease"}, "sections": [{}]}, table_path, cache_dir=cache_dir)
+    assert sections[0]["statement"]["predicate"] == "associated_with"
+    assert sections[0]["statement"]["subject"]["encoding"] == "A"
+    assert sections[0]["remote_template"]["select"] == "gene_disease"
+
+    with pytest.raises(TablassertError, match="template-bad-github-ref"):
+        ingests.to_sections({"template": {"from": spec, "select": "missing_key"}, "sections": [{}]}, table_path, cache_dir=cache_dir)
+    for bad_select in (["template"], "", "   ", 3):
+        with pytest.raises(TablassertError, match="template-bad-github-ref"):
+            ingests.to_sections({"template": {"from": spec, "select": bad_select}, "sections": [{}]}, table_path, cache_dir=cache_dir)
+
+
+def test_fetch_github_template_wraps_http_protocol_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import http.client
+
+    def _truncated(_req: Any, timeout: int = 30) -> Any:
+        raise http.client.IncompleteRead(b"partial")
+
+    monkeypatch.setattr(ingests, "urlopen", _truncated)
+    cache_dir = tmp_path / "cache"
+    with pytest.raises(TablassertError, match="template-bad-github-ref") as exc_info:
+        ingests.fetch_github_template("github:org/repo/t.yaml@v1", cache_dir=cache_dir)
+    assert isinstance(exc_info.value.__cause__, http.client.HTTPException)
+    assert not cache_dir.exists()

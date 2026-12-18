@@ -5,6 +5,7 @@ import os
 import re
 import tempfile
 from copy import deepcopy
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
@@ -134,7 +135,7 @@ def fetch_github_template(spec: str, *, cache_dir: Path | None = None) -> tuple[
         try:
             with urlopen(req, timeout=30) as resp:
                 raw_bytes = resp.read()
-        except (URLError, OSError) as exc:
+        except (URLError, OSError, HTTPException) as exc:
             raise TablassertError(f"Failed to fetch remote template {spec!r}: {exc}", code="template-bad-github-ref") from exc
 
     try:
@@ -171,7 +172,10 @@ def to_sections(instructions: dict[str, Any], table: Path, *, cache_dir: Path | 
     """
     template: dict[str, Any] = deepcopy(instructions.get("template", {}))
     remote_ref: object = template.pop("from", None)
-    select_key: str = str(template.pop("select", "template"))
+    raw_select: object = template.pop("select", "template")
+    if not isinstance(raw_select, str) or not raw_select.strip():
+        raise TablassertError(f"Remote template `select` must be a non-empty string key, got {raw_select!r}.", code="template-bad-github-ref")
+    select_key: str = raw_select
     if remote_ref is not None:
         if not isinstance(remote_ref, str):
             raise TablassertError(f"Remote template `from` must be a string, got {type(remote_ref).__name__}.", code="template-bad-github-ref")
