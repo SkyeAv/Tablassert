@@ -22,6 +22,7 @@ from tablassert import extras, net
 from tablassert._lazy import LazyModule
 from tablassert.errors import BabelDownloadError, GraphValidationError, SectionValidationError, flatten_pydantic_error
 from tablassert.log import cat
+from tablassert.utils import FULLMAP_DB, FULLMAP_DOWNLOADS
 
 if TYPE_CHECKING:
     import polars as pl
@@ -1512,7 +1513,7 @@ def load_taxon_allowlist() -> list[int]:
 def build_fullmap_pipeline(
     output: Path,
     progress: PipelineProgress,
-    cache: Path = Path("./fullmap/downloads"),
+    cache: Path = FULLMAP_DOWNLOADS,
     version: str = BABEL_VERSION,
     aria2c: bool = False,
     taxon_allowlist: list[int] | None = None,
@@ -1606,8 +1607,8 @@ def fullmap_matches_allowlist(output: Path, taxon_allowlist: list[int]) -> bool:
 
 @APP.command(name="build-fullmap")
 def build_fullmap(
-    output: Annotated[Path, cyclopts.Parameter(name=["--output", "-o"])] = Path("./fullmap/data/fullmap.redb"),
-    cache: Annotated[Path, cyclopts.Parameter(name=["--cache", "-c"])] = Path("./fullmap/downloads"),
+    output: Annotated[Path, cyclopts.Parameter(name=["--output", "-o"])] = FULLMAP_DB,
+    cache: Annotated[Path, cyclopts.Parameter(name=["--cache", "-c"])] = FULLMAP_DOWNLOADS,
     # Named --babel-version because the app-level --version flag shadowed the old --version
     # long form: `build-fullmap --version <snapshot>` printed the app version and exited 0
     # without ever running the command. -v keeps the short form.
@@ -1637,7 +1638,9 @@ def build_fullmap(
 
     Args:
         output: Path to write the redb file (prebuilt extraction or build output).
+            Defaults to ``fullmap/data/fullmap.redb`` in the global workspace.
         cache: Directory for downloaded BABEL files when building from scratch.
+            Defaults to ``fullmap/downloads`` in the global workspace.
         version: BABEL snapshot date to fetch via ``--babel-version`` (a RENCI stamp, NOT
             Tablassert's version).
         force: Skip the prebuilt download and always rebuild from BABEL outputs.
@@ -1684,7 +1687,7 @@ def build_fullmap(
 def workspace() -> None:
     """Initialize the user-global workspace and print its resolved path.
 
-    Creates private ``store/``, ``log/``, ``models/``, and ``projects/`` directories
+    Creates private ``store/``, ``log/``, ``models/``, ``fullmap/``, and ``projects/`` directories
     plus a README. Existing README content and runtime artifacts are never overwritten.
     The default root is ``~/.config/tablassert``; absolute ``XDG_CONFIG_HOME``,
     ``TABLASSERT_HOME``, and highest-priority ``TABLASSERT_DIR`` values can relocate it.

@@ -78,15 +78,16 @@ template:
 Wrap it in a graph config (`graph.yaml`) pointing at your fullmap entity-resolution database
 and, for Translator publication, `rig:` metadata for the generated Resource Ingest Guide (`rig:` is optional for drafts and internal builds). Build or
 download that database once first (`tablassert build-fullmap`, a multi-GB download; see the
-[Fullmap guide](https://skyeav.github.io/Tablassert/fullmap/)), which makes `./fullmap` below the
-right path:
+[Fullmap guide](https://skyeav.github.io/Tablassert/fullmap/)). Replace `/path/to/fullmap` below
+with the absolute path to the global workspace's `fullmap/` directory, normally
+`~/.config/tablassert/fullmap/`:
 
 ```yaml
 name: MY_KG
 version: 1.0.0
 tables:
   - ./table.yaml
-fullmap: ./fullmap
+fullmap: /path/to/fullmap
 rig:
   source_info:
     infores_id: infores:my-kg

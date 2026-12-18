@@ -24,7 +24,7 @@ from urllib.error import HTTPError, URLError
 import pytest
 from cyclopts.exceptions import UnknownOptionError  # pyright: ignore[reportMissingImports]
 
-from tablassert import cli, extras, rs
+from tablassert import cli, extras, rs, utils
 from tablassert.cli import build_fullmap_pipeline, build_kg, download_babel_file, download_babel_file_aria2c, validate_graph_pipeline
 from tablassert.errors import BabelDownloadError, GraphValidationError, QcRuntimeMissingError
 from tablassert.ingests import to_yaml
@@ -547,6 +547,30 @@ def test_build_fullmap_force_build_passes_the_resolved_downloader_choice(tmp_pat
                 {"cache": cache, "version": "v", "aria2c": expected, "taxon_allowlist": cli.load_taxon_allowlist()},
             )
         ]
+
+
+def test_build_fullmap_defaults_to_global_fullmap_paths(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """An omitted ``--output`` and ``--cache`` use the global workspace fullmap paths.
+
+    Why: fullmap is large shared state. Writing it under each current directory duplicates
+    downloads and databases, while explicit user paths must remain exact.
+    """
+    calls: list[tuple[Path, dict[str, Any]]] = []
+
+    def _fake_run(stages: int, fn: Any, arg: Path, **kwargs: Any) -> None:
+        calls.append((arg, kwargs))
+
+    monkeypatch.setattr(cli, "run", _fake_run)
+    monkeypatch.chdir(tmp_path)
+    cli.build_fullmap(version="v", force=True)
+    explicit_output: Path = tmp_path / "custom" / "fullmap.redb"
+    explicit_cache: Path = tmp_path / "custom-cache"
+    cli.build_fullmap(output=explicit_output, cache=explicit_cache, version="v", force=True)
+
+    assert cli.FULLMAP_DB == utils.FULLMAP / "data" / "fullmap.redb"
+    assert cli.FULLMAP_DOWNLOADS == utils.FULLMAP / "downloads"
+    assert [(output, kwargs["cache"]) for output, kwargs in calls] == [(cli.FULLMAP_DB, cli.FULLMAP_DOWNLOADS), (explicit_output, explicit_cache)]
+    assert not (tmp_path / "fullmap").exists()
 
 
 class _RecordingDownloadLogger:

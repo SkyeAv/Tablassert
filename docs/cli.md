@@ -50,8 +50,8 @@ tablassert build-fullmap [ARGS]
 
 | Option | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--output`, `-o` | Path | No | `./fullmap/data/fullmap.redb` | Path to write the redb file (prebuilt extraction or build output) |
-| `--cache`, `-c` | Path | No | `./fullmap/downloads` | Directory for downloaded BABEL files when building from scratch (`classes/`, `synonyms/`) |
+| `--output`, `-o` | Path | No | `<workspace>/fullmap/data/fullmap.redb` | Path to write the redb file (prebuilt extraction or build output) |
+| `--cache`, `-c` | Path | No | `<workspace>/fullmap/downloads` | Directory for downloaded BABEL files when building from scratch (`classes/`, `synonyms/`) |
 | `--babel-version`, `-v` | str | No | `2026jul22` | BABEL snapshot date to fetch (a RENCI stamp, **not** Tablassert's version) |
 | `--force`, `-f` | Flag | No | `False` | Skip the prebuilt download and always rebuild from BABEL outputs |
 
@@ -64,6 +64,9 @@ tablassert build-fullmap --force --output /data/fullmap/fullmap.redb
 pip install "tablassert[aria2]"
 tablassert build-fullmap --output /data/fullmap/fullmap.redb
 ```
+
+`<workspace>` is the [global workspace](#workspace). Existing local fullmaps are not moved;
+pass `--output` to continue using the old path. Graph configs still set `fullmap:` explicitly.
 
 Every one of those invocations produces a database filtered by the checked-in
 `src/tablassert/data/experimental_taxa.yaml` allowlist and records that filter as a
@@ -161,7 +164,7 @@ per term. A term with no matches prints a `no matches` line and still exits 0. O
 missing fullmap exits 2; a fullmap that fails to open surfaces its own error.
 
 ```bash
-tablassert quick-map TERMS... --fullmap ./fullmap/data/fullmap.redb [OPTIONS]
+tablassert quick-map TERMS... --fullmap <workspace>/fullmap/data/fullmap.redb [OPTIONS]
 ```
 
 | Option | Type | Required | Default | Description |
@@ -180,12 +183,12 @@ section config whose resolution you are checking (see the
 [Table Configuration Reference](configuration/table.md)).
 
 ```bash
-# One term against the default build location
-tablassert quick-map BRCA1 -f ./fullmap/data/fullmap.redb
+# One term against the default build location (<workspace> is the global workspace)
+tablassert quick-map BRCA1 -f <workspace>/fullmap/data/fullmap.redb
 # Several terms (mixed hits and misses are fine) in one batched lookup
-tablassert quick-map BRCA1 "breast cancer 1" MONDO:0005148 nonsense -f ./fullmap/data/fullmap.redb
+tablassert quick-map BRCA1 "breast cancer 1" MONDO:0005148 nonsense -f <workspace>/fullmap/data/fullmap.redb
 # Reproduce a node column's exact resolution settings
-tablassert quick-map "TNF-alpha" -f ./fullmap -t 9606 -p Gene -a Disease -ep OMIM -er '^OMIM:\\d+$'
+tablassert quick-map "TNF-alpha" -f <workspace>/fullmap -t 9606 -p Gene -a Disease -ep OMIM -er '^OMIM:\\d+$'
 ```
 
 !!! note "The `--prioritize` / `--avoid` vocabulary"
@@ -416,7 +419,7 @@ over both.
 tablassert workspace
 ```
 
-This command has no command-specific flags. It creates private `store/`, `log/`, `models/`, and
+This command has no command-specific flags. It creates private `store/`, `log/`, `models/`, `fullmap/`, and
 `projects/` directories and a README. An existing README or runtime artifact is never overwritten.
 Run it after changing an override to inspect where subsequent builds will write.
 
@@ -425,6 +428,7 @@ Run it after changing an override to inspect where subsequent builds will write.
 | `store/` | Shared content-addressed compiled-subgraph parquet cache; disposable, rebuilt from configs when absent |
 | `log/` | Shared rotating `tablassert.log` files when the `[log]` extra is installed |
 | `models/sapbert-babel-v2026-07-22/` | Shared downloaded QC model checkpoint |
+| `fullmap/` | Default entity-resolution database and BABEL download cache |
 | `projects/NAME/` | Project-specific experiment outputs, agent state, and other migrated artifacts; not managed as cache |
 
 Set an override for an entire shell session:

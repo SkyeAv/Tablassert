@@ -21,7 +21,8 @@ scratch (see [Fullmap](fullmap.md) for sizes, disk requirements, and build tunab
   tablassert build-fullmap
   ```
 
-  Then point the graph config's `fullmap:` field at `./fullmap` in Step 3. See
+  Then point the graph config's `fullmap:` field at the `fullmap/` directory inside the
+  [global workspace](cli.md#workspace) in Step 3. See
   [Fullmap](fullmap.md) for what the build produces and how the path is resolved.
 - Basic familiarity with YAML
 
@@ -128,9 +129,7 @@ rig:
   artifact_base_path: ./tutorial-output
 ```
 
-**Important:** Replace `fullmap` with the path to your fullmap redb file or its base directory (the
-`tablassert build-fullmap --output ./fullmap/data/fullmap.redb` invocation in
-[Prerequisites](#prerequisites) makes `./fullmap` correct), and adjust `tables` if your table
+**Important:** Replace `fullmap` with the path to your fullmap redb file or its base directory (by default `~/.config/tablassert/fullmap/`). Use the full absolute path in YAML, and adjust `tables` if your table
 config lives elsewhere. The `rig:` section is optional; omit it for drafts and internal builds (KGX artifacts still build, without a `.RIG.yaml`). See the
 [Graph configuration reference](configuration/graph.md) for every field.
 
