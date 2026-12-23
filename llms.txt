@@ -9,8 +9,8 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 ## Quickstart
 - [README](README.md): high-level overview, install snippets, and one-command graph build.
 - [Documentation Site Home](docs/index.md): docs landing page and navigation context.
-- [Installation Guide](docs/installation.md): three install paths (PyPI, GitHub main, development from source), platform and Rust-toolchain notes, and the missing-extra behavior. Optional extras: `cli`, `rt`, `aria2`, `qc`, `log`, and `excel`.
-- [CLI Reference](docs/cli.md): the seven commands (`build-fullmap`, `build-kg`, `migrate-workspace`, `quick-map`, `validate`, `validate-kgx`, and `workspace`) plus the app-level `--version` flag.
+- [Installation Guide](docs/installation.md): three install paths (PyPI, GitHub main, development from source), platform and Rust-toolchain notes, and the missing-extra behavior. Optional extras: `cli`, `rt`, `aria2`, `qc`, `log`, `excel`, and `webui`.
+- [CLI Reference](docs/cli.md): the eight commands (`build-fullmap`, `build-kg`, `migrate-workspace`, `quick-map`, `validate`, `validate-kgx`, `webui`, and `workspace`) plus the app-level `--version` flag.
 - [Tutorial](docs/tutorial.md): first end-to-end run from CSV input to KGX NDJSON output.
 
 ## YAML Authoring
@@ -24,7 +24,7 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 ## CLI and Runtime
 - [Fullmap Guide](docs/fullmap.md): entity-resolution database build pipeline and redb schema.
 - [CLI Entry Point](src/tablassert/cli_entry.py): console-script launcher (`main()`) and the `[cli]` runtime preflight.
-- [CLI Module](src/tablassert/cli.py): the seven command implementations and the build pipeline stages.
+- [CLI Module](src/tablassert/cli.py): the eight command implementations and the build pipeline stages.
 
 ## API Reference
 - [Entity Resolution](docs/api/fullmap.md): the lower-level `resolve()` and `quick_map()` API.
@@ -36,7 +36,7 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 ## Contributor Development
 - [Contributing Guide](CONTRIBUTING.md): setup, style conventions, checks, and PR expectations.
 - [Development](docs/development.md): docs-site contributor setup and the local `uv run mkdocs build --strict` docs gate.
-- [Project Metadata](pyproject.toml): dependencies, tooling config, and CLI entrypoint. Optional extras: `cli`, `rt`, `aria2`, `qc`, `log`, and `excel`.
+- [Project Metadata](pyproject.toml): dependencies, tooling config, and CLI entrypoint. Optional extras: `cli`, `rt`, `aria2`, `qc`, `log`, `excel`, and `webui`.
 - [Tests](tests/): pytest coverage and fixtures.
 - [MkDocs Configuration](mkdocs.yml): docs navigation and published pages.
 - [GitHub Workflows](.github/workflows/): `ci.yml` runs lint, format, type, dead-code (vulture, deptry), test, rust (clippy, machete), and mkdocs checks when a release changes the project version or on manual dispatch; `lint.yml` runs Ruff, Rust Clippy, SQLite query lint, and actionlint on relevant pull requests; `docs.yml` builds and deploys MkDocs; `pipy.yml` checks the project version, builds sdist and wheel artifacts, and publishes to PyPI; `tag-version.yml` tags changed project versions; `paper.yml` tests the JOSS paper compile and uploads the PDF artifact; `security.yml` scans commits for leaked secrets with gitleaks and audits dependencies against advisory databases with pip-audit and cargo-audit for the Rust lockfile.
@@ -60,6 +60,7 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 - [Quality Control](src/tablassert/qc.py): exact, fuzzy, abbreviation, and SapBERT validation stages.
 - [RIG Helpers](src/tablassert/rig.py): Resource Ingest Guide normalization and serialization helpers.
 - [Run Cache](src/tablassert/runcache.py): content-addressed op digests, worth-caching guards, the shared-prefix planner, and the ephemeral run cache.
+- [Localhost Web UI](src/tablassert/webui.py): FastAPI/Uvicorn localhost-only web UI (`tablassert webui`) and typed Pydantic API for YAML-free config authoring, validation, and build streaming.
 - [Graph Study](src/tablassert/study.py): assertions over final KGX NDJSON.
 - [Utilities](src/tablassert/utils.py): hashing and global workspace path resolution.
 - [Workspace](src/tablassert/workspace.py): non-destructive initialization and explicit legacy migration.
