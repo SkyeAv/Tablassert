@@ -137,7 +137,7 @@ def _section_store_key_for_build(
     hashing fails before a content-aware key can exist. Fullmap, graph-level provenance,
     and QC inputs join the identity so a global store cannot reuse another project's output.
     """
-    from tablassert.utils import file_content_hash, mkhash, section_store_key
+    from tablassert.utils import directory_content_hash, file_content_hash, mkhash, section_store_key
 
     key_section: Any = section if graph_inputs is None else {"section": section, "graph": graph_inputs}
     config_hash: str = mkhash(key_section)
@@ -149,6 +149,11 @@ def _section_store_key_for_build(
     resolved: Path = Path(str(local)).resolve()
     config_value: object = section.get("config", "section")
     section_label: str = f"{Path(str(config_value)).stem} · {config_hash[:8]}"
+    if isinstance(source, dict) and source.get("kind") == "delta":
+        # Delta tables are directories whose nested _delta_log/ files may update without
+        # changing the top-level directory mtime, so hash directory contents directly.
+        digest = directory_content_hash(resolved, config=configuration_file, section_label=section_label)
+        return section_store_key(key_section, content_digest=digest), config_hash
     digest: str | None = None
     try:
         stat = resolved.stat()
