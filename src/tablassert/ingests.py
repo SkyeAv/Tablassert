@@ -169,19 +169,42 @@ def to_sections(instructions: dict[str, Any], table: Path) -> list[dict[str, Any
     return merged
 
 
+def _collect_list_offsets(template_val: Any, section_val: Any, prefix: tuple[str | int, ...], out: dict[tuple[str | int, ...], int]) -> None:
+    """Record template list lengths wherever ``fastmerge`` appends section list items."""
+    if isinstance(template_val, dict) and isinstance(section_val, dict):
+        for k, sv in section_val.items():
+            if k in template_val:
+                _collect_list_offsets(template_val[k], sv, (*prefix, k), out)
+    elif isinstance(template_val, list) and isinstance(section_val, list):
+        out[prefix] = len(template_val)
+
+
 def to_sections_with_locations(instructions: dict[str, Any], table: Path, locations: LocationMap) -> tuple[list[dict[str, Any]], list[LocationMap]]:
     """Expand a table config and preserve per-section YAML source locations.
 
     Template-inherited keys keep their ``template.<path>`` coordinates in ``table``;
-    section-level overrides overwrite with their ``sections.<i>.<path>`` coordinates.
+    section-level overrides overwrite with their ``sections.<i>.<path>`` coordinates,
+    and appended list items are shifted by the template list length so they point at
+    the section's YAML lines rather than overwriting template indices.
     """
-    merged: list[dict[str, Any]] = to_sections(instructions, table)
+    template: dict[str, Any] = instructions.get("template") or {}
+    raw_sections: list[dict[str, Any]] = instructions.get("sections", [{}])
+    merged: list[dict[str, Any]] = to_sections({**instructions, "template": template}, table)
     template_locs: LocationMap = {key[1:]: loc for key, loc in locations.items() if len(key) > 1 and key[0] == "template"}
     section_locs: list[LocationMap] = []
-    for idx in range(len(merged)):
+    for idx, raw_section in enumerate(raw_sections):
         loc_map: LocationMap = dict(template_locs)
+        list_offsets: dict[tuple[str | int, ...], int] = {}
+        if isinstance(template, dict) and isinstance(raw_section, dict):
+            _collect_list_offsets(template, raw_section, (), list_offsets)
         for key, loc in locations.items():
             if len(key) > 2 and key[0] == "sections" and key[1] == idx:
-                loc_map[key[2:]] = loc
+                rel_key: tuple[str | int, ...] = key[2:]
+                shifted_key: tuple[str | int, ...] = rel_key
+                for list_path, offset in list_offsets.items():
+                    if len(rel_key) > len(list_path) and rel_key[: len(list_path)] == list_path and isinstance(rel_key[len(list_path)], int):
+                        shifted_key = (*list_path, int(rel_key[len(list_path)]) + offset, *rel_key[len(list_path) + 1 :])
+                        break
+                loc_map[shifted_key] = loc
         section_locs.append(loc_map)
     return merged, section_locs

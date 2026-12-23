@@ -10,6 +10,22 @@ if TYPE_CHECKING:
 
 DOCS_URL: str = "https://tablassert.readthedocs.io/errors/"
 SKILL_URL: str = "https://github.com/SkyeAv/Tablassert/blob/main/SKILL.md#"
+SKILL_ANCHORS: frozenset[str] = frozenset(
+    {
+        "yaml-parse-error",
+        "graph-validation-failed",
+        "section-validation-failed",
+        "rig-legacy-keys",
+        "rig-bad-infores",
+        "taxon-from-conflict",
+        "taxon-from-unknown-column",
+        "encoding-bad-excel-column",
+        "config-rows-and-row-slice-conflict",
+        "provenance-missing-publication",
+        "qualifier-bad-value",
+        "qualifier-vocabulary-violation",
+    }
+)
 
 _SECRET_ASSIGNMENT_RE: re.Pattern[str] = re.compile(
     r"""(?ix)
@@ -317,7 +333,7 @@ def flatten_pydantic_error(
         kind: str = code if code is not None else str(err.get("type", ""))
         coords: tuple[Path, int, int] | None = _lookup_source_location(loc_tuple, locations)
         where: str = f"{coords[0]}:{coords[1]}:{coords[2]} " if coords is not None else (f"{source_file} " if source_file is not None else "")
-        fix_link: str = f" (fix: {SKILL_URL}{code})" if code is not None else ""
+        fix_link: str = f" (fix: {SKILL_URL}{code})" if code in SKILL_ANCHORS else ""
         parts.append(f"{where}{loc}: {msg} [{kind}]{fix_link}")
     return "; ".join(parts)
 
