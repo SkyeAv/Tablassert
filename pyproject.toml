@@ -101,6 +101,9 @@ log = [
 excel = [
     "fastexcel>=0.21.0",
 ]
+hf = [
+    "huggingface-hub>=0.25.0",
+]
 
 [dependency-groups]
 test = [
