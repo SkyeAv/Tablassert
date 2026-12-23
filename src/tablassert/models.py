@@ -392,7 +392,7 @@ class Encoding(TablaBase):
     def excel_style_columns(self: Self) -> Self:
         if self.method == EncodingMethods.COLUMN:
             x = str(self.encoding)
-            if not re.search(r"^(?:[a-zA-Z_][a-zA-Z0-9_]*:)?[A-Z]{1,3}$", x):
+            if not re.fullmatch(r"(?:[a-zA-Z_][a-zA-Z0-9_]*:)?[A-Z]{1,3}", x):
                 raise TablassertValidationError(
                     f"`encoding` must be an Excel-style column name (A-ZZ) or `source:COL`, got {x!r}.", code="encoding-bad-excel-column"
                 )
@@ -1019,6 +1019,9 @@ class Annotation(Encoding):
         return self
 
 
+_SOURCE_ALIAS_RE: re.Pattern[str] = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
+
+
 class ComposeStep(TablaBase):
     """One join or antijoin step composing named section sources."""
 
@@ -1029,25 +1032,15 @@ class ComposeStep(TablaBase):
         ..., description='Join key column letter(s): one Excel column (`A`) for both sides, or `{"left": "A", "right": "B"}`.'
     )
 
-    @model_validator(mode="before")
-    @classmethod
-    def coerce_yaml11_on_key(cls, data: Any) -> Any:
-        """Accept unquoted ``on:`` parsed as boolean ``True`` by PyYAML's YAML 1.1 loader."""
-        if isinstance(data, dict) and "on" not in data and True in data:
-            normalized: dict[Any, Any] = dict(data)
-            normalized["on"] = normalized.pop(True)
-            return normalized
-        return data
-
     @field_validator("on", mode="after")
     @classmethod
     def valid_join_columns(cls, value: str | dict[str, str]) -> str | dict[str, str]:
-        col_re = re.compile(r"^[A-Z]{1,3}$")
+        col_re = re.compile(r"[A-Z]{1,3}")
         if isinstance(value, str):
-            if not col_re.match(value):
+            if not col_re.fullmatch(value):
                 raise TablassertValidationError(f"`compose.on` column must be an Excel column letter (A-ZZ), got {value!r}.", code="compose-bad-on")
             return value
-        if set(value.keys()) != {"left", "right"} or not all(col_re.match(str(v)) for v in value.values()):
+        if set(value.keys()) != {"left", "right"} or not all(isinstance(v, str) and col_re.fullmatch(v) for v in value.values()):
             raise TablassertValidationError(
                 f"`compose.on` mapping must have `left` and `right` Excel column letters (A-ZZ), got {value!r}.", code="compose-bad-on"
             )
@@ -1090,6 +1083,12 @@ class Section(TablaBase):
                     )
             return self
 
+        for alias in self.sources:
+            if not _SOURCE_ALIAS_RE.fullmatch(alias):
+                raise TablassertValidationError(
+                    f"Source alias {alias!r} must match [a-zA-Z_][a-zA-Z0-9_]* so `alias:COL` references and column trimming work cleanly.",
+                    code="compose-bad-chain",
+                )
         if "composed" in self.sources:
             raise TablassertValidationError(
                 "`composed` is reserved for chaining in `compose` and cannot be declared as a source alias.", code="compose-bad-chain"

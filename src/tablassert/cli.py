@@ -390,19 +390,6 @@ def build_graph_pipeline(
             advance()
     sections: list[dict[str, Any]] = list(chain.from_iterable(temp))
     n: int = len(sections)
-    # Per-section source descriptors for the generated RIG's relevant-file cross-check:
-    # each entry records the section's local file name and its validated source URLs.
-    section_sources: list[dict[str, Any]] = []
-    for s in sections:
-        if isinstance(s.get("sources"), dict):
-            section_sources.extend(
-                {"local": str(src.get("local") or ""), "urls": [str(u) for u in src.get("url") or []]}
-                for src in s["sources"].values()
-                if isinstance(src, dict)
-            )
-        else:
-            src_single: dict[str, Any] = s.get("source") or {}
-            section_sources.append({"local": str(src_single.get("local") or ""), "urls": [str(u) for u in src_single.get("url") or []]})
 
     # Stage 3/6: build Tcode.
     progress.stage("Building TCode")
@@ -441,6 +428,13 @@ def build_graph_pipeline(
         except pydantic.ValidationError as e:
             raise SectionValidationError(configuration_file, h, flatten_pydantic_error(e)) from e
         advance()
+
+    # Build RIG relevant-file descriptors from validated Tcode sources so malformed
+    # source fields (e.g. a non-list `url`) fail with SectionValidationError above.
+    section_sources: list[dict[str, Any]] = []
+    for tc in tcode:
+        validated_sources = list(tc.sources.values()) if tc.sources is not None else [tc.primary_source]
+        section_sources.extend({"local": str(src.local or ""), "urls": [str(u) for u in src.url]} for src in validated_sources)
 
     db: Path = fullmap_db_path(g.fullmap)
 

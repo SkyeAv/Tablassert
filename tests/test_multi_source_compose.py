@@ -4,14 +4,17 @@ import json
 from pathlib import Path
 from typing import Any
 
+import polars as pl
 import pydantic
 import pytest
 
 from tablassert import rs, runcache
 from tablassert.cli import APP
-from tablassert.errors import TablassertError
-from tablassert.lib import Tcode, compose_sources, idxname, trim
-from tablassert.models import Section
+from tablassert.coerce import coerce_columns
+from tablassert.errors import SectionValidationError, TablassertError
+from tablassert.ingests import from_yaml, to_sections
+from tablassert.lib import Tcode, clean_numeric, compose_sources, idxname, numeric_columns, trim
+from tablassert.models import ComposeStep, Encoding, Section
 
 
 def test_section_source_and_compose_validation() -> None:
@@ -499,3 +502,149 @@ def test_compose_rejects_declared_sources_missing_from_compose_plan(tmp_path: Pa
     ).collect()
     assert df["a__column_1"].to_list() == ["G1"]
     assert df["b__column_2"].to_list() == ["BRCA1"]
+
+
+def test_raw_source_columns_excluded_from_statistical_coercion() -> None:
+    lf = pl.DataFrame(
+        {"p__column_1": ["G1"], "p__column_2": ["TP53"], "p_value__column_1": ["not_a_number"], "column_3": ["raw_text"], "p_value": ["1e-4"]}
+    ).lazy()
+    coerced = coerce_columns(lf)
+    names = coerced.collect_schema().names()
+    assert "p__column_1" in names
+    assert "p__column_2" in names
+    assert "p_value__column_1" in names
+    assert "column_3" in names
+    assert "p_value" in names
+    assert numeric_columns(names) == ["p_value"]
+    cleaned = clean_numeric(coerced).collect()
+    assert cleaned["p_value__column_1"].dtype == pl.String
+    assert cleaned["p_value__column_1"].to_list() == ["not_a_number"]
+    assert cleaned["p_value"].dtype == pl.Float64
+    assert cleaned["p_value"].to_list() == pytest.approx([1e-4])
+
+
+@pytest.mark.parametrize("bad_alias", ["lookup-v2", "1bad", "lookup\n"])
+def test_compose_rejects_unaddressable_source_aliases(bad_alias: str) -> None:
+    src = {"kind": "text", "local": "a.tsv", "url": ["https://example.org/a.tsv"]}
+    stmt = {"subject": {"method": "column", "encoding": "A"}, "predicate": "associated_with", "object": {"method": "column", "encoding": "B"}}
+    with pytest.raises(pydantic.ValidationError, match="compose-bad-chain"):
+        Section.model_validate({"sources": {bad_alias: src}, "statement": stmt, "provenance": {"repo": "PMID", "publication": "12345678"}})
+    with pytest.raises(TablassertError, match="compose-bad-chain"):
+        compose_sources({bad_alias: src}, None)
+
+    valid = Section.model_validate({"sources": {"lookup_v2": src}, "statement": stmt, "provenance": {"repo": "PMID", "publication": "12345678"}})
+    assert valid.sources is not None
+    assert "lookup_v2" in valid.sources
+
+
+def test_column_and_join_key_validators_reject_trailing_newlines() -> None:
+    for bad in ("A\n", "lookup:A\n"):
+        with pytest.raises(pydantic.ValidationError, match="encoding-bad-excel-column"):
+            Encoding.model_validate({"method": "column", "encoding": bad})
+    for bad_on in ("A\n", {"left": "A\n", "right": "B"}):
+        with pytest.raises(pydantic.ValidationError, match="compose-bad-on"):
+            ComposeStep.model_validate({"left": "facts", "right": "lookup", "on": bad_on})
+
+    assert Encoding.model_validate({"method": "column", "encoding": "A"}).encoding == "A"
+    assert Encoding.model_validate({"method": "column", "encoding": "lookup:A"}).encoding == "lookup:A"
+    assert ComposeStep.model_validate({"left": "facts", "right": "lookup", "on": {"left": "A", "right": "B"}}).on == {"left": "A", "right": "B"}
+
+
+def test_yaml_loader_preserves_literal_on_key_without_coercing_bool_keys(tmp_path: Path) -> None:
+    unquoted = tmp_path / "unquoted.yaml"
+    unquoted.write_text("left: facts\nright: lookup\nhow: left\non: A\nflag: on\n", encoding="utf-8")
+    parsed_unquoted: Any = from_yaml(unquoted)
+    assert parsed_unquoted["on"] == "A"
+    assert parsed_unquoted["flag"] is True
+    step = ComposeStep.model_validate({k: v for k, v in parsed_unquoted.items() if k != "flag"})
+    assert step.on == "A"
+
+    quoted = tmp_path / "quoted.yaml"
+    quoted.write_text("left: facts\nright: lookup\n'on': A\n", encoding="utf-8")
+    assert ComposeStep.model_validate(from_yaml(quoted)).on == "A"
+
+    colliding = tmp_path / "colliding.yaml"
+    colliding.write_text("left: facts\nright: lookup\non: A\nyes: B\n", encoding="utf-8")
+    with pytest.raises(pydantic.ValidationError):
+        ComposeStep.model_validate(from_yaml(colliding))
+
+    numeric = tmp_path / "numeric.yaml"
+    numeric.write_text("left: facts\nright: lookup\n1: A\n", encoding="utf-8")
+    with pytest.raises(pydantic.ValidationError):
+        ComposeStep.model_validate(from_yaml(numeric))
+
+    yes_key = tmp_path / "yes.yaml"
+    yes_key.write_text("left: facts\nright: lookup\nyes: A\n", encoding="utf-8")
+    with pytest.raises(pydantic.ValidationError):
+        ComposeStep.model_validate(from_yaml(yes_key))
+
+
+def test_to_sections_preserves_explicit_source_order_when_redeclaring_primary(tmp_path: Path) -> None:
+    src_a = {"kind": "text", "local": "a.tsv", "url": ["https://example.org/a.tsv"]}
+    src_b = {"kind": "text", "local": "b.tsv", "url": ["https://example.org/b.tsv"]}
+    stmt = {"subject": {"method": "column", "encoding": "A"}, "predicate": "associated_with", "object": {"method": "column", "encoding": "B"}}
+    prov = {"repo": "PMID", "publication": "12345678"}
+
+    # Redeclaring template's primary alias `a` in a different order makes `b` primary.
+    reordered = to_sections(
+        {
+            "template": {"sources": {"a": src_a}, "statement": stmt, "provenance": prov},
+            "sections": [{"sources": {"b": src_b, "a": src_a}, "compose": [{"left": "b", "right": "a", "how": "left", "on": "A"}]}],
+        },
+        tmp_path / "table.yaml",
+    )
+    assert list(reordered[0]["sources"].keys()) == ["b", "a"]
+    validated = Section.model_validate({k: v for k, v in reordered[0].items() if k not in ("config", "section_index")})
+    assert validated.sources is not None
+    assert list(validated.sources.keys()) == ["b", "a"]
+
+    # Patching only a secondary inherited source preserves the template's primary alias first.
+    patched = to_sections(
+        {
+            "template": {"sources": {"a": src_a, "b": src_b}, "statement": stmt, "provenance": prov},
+            "sections": [{"sources": {"b": {"local": "b2.tsv"}}, "compose": [{"left": "a", "right": "b", "how": "left", "on": "A"}]}],
+        },
+        tmp_path / "table.yaml",
+    )
+    assert list(patched[0]["sources"].keys()) == ["a", "b"]
+    assert patched[0]["sources"]["b"]["local"] == "b2.tsv"
+
+
+def test_build_kg_reports_malformed_source_url_as_section_validation_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".tablassert" / "store").mkdir(parents=True, exist_ok=True)
+    data = tmp_path / "a.tsv"
+    data.write_text("G1\tD1\n", encoding="utf-8")
+    table = tmp_path / "table.yaml"
+    table.write_text(
+        f"""template:
+  sources:
+    facts:
+      kind: text
+      local: {data}
+      url: 123
+  statement:
+    subject: {{method: column, encoding: A}}
+    predicate: associated_with
+    object: {{method: column, encoding: B}}
+  provenance:
+    repo: PMID
+    publication: "12345678"
+sections:
+  - {{}}
+""",
+        encoding="utf-8",
+    )
+    graph_file = tmp_path / "graph.yaml"
+    graph_file.write_text(
+        f"""name: bad-url-kg
+version: 0.1.0
+fullmap: {tmp_path / "fullmap.redb"}
+tables:
+  - {table}
+""",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(SectionValidationError):
+        APP(["build-kg", str(graph_file)], exit_on_error=False, result_action="return_value")

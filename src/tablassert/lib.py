@@ -32,6 +32,7 @@ from tablassert.biolink import (
     resolve_node_category,
 )
 from tablassert.coerce import (
+    RAW_SOURCE_COLUMN_RE,
     coerce_columns,
     coerce_effect_size_columns,
     coerce_effect_type_columns,
@@ -726,8 +727,10 @@ def numeric_columns(names: list[str]) -> list[str]:
         Subset of ``names`` destined for numeric coercion/formatting.
     """
     # P-value columns by substring plus exact effect-size, case-count and study-size fields.
+    # Raw source columns (`column_<n>` or `<alias>__column_<n>`) are excluded so aliases like
+    # `p_value` never get cast to Float64 before node/annotation encoding.
     exact: set[str] = {"effect_size", "number_of_cases", "study_size"}
-    return [c for c in names if ("p_value" in c.lower()) or (c in exact)]
+    return [c for c in names if not RAW_SOURCE_COLUMN_RE.fullmatch(c) and (("p_value" in c.lower()) or (c in exact))]
 
 
 def clean_numeric(lf: pl.LazyFrame) -> pl.LazyFrame:
@@ -1589,6 +1592,13 @@ def compose_sources(sources: dict[str, dict[str, Any]], compose: list[dict[str, 
     is preserved as the composed frame's row identity.
     """
     ordered_aliases: list[str] = list(source_order) if source_order is not None else list(sources.keys())
+    alias_re: re.Pattern[str] = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
+    for alias in ordered_aliases:
+        if not alias_re.fullmatch(alias):
+            raise TablassertError(
+                f"Source alias {alias!r} must match [a-zA-Z_][a-zA-Z0-9_]* so `alias:COL` references and column trimming work cleanly.",
+                code="compose-bad-chain",
+            )
     if "composed" in ordered_aliases:
         raise TablassertError("`composed` is reserved for chaining in `compose` and cannot be declared as a source alias.", code="compose-bad-chain")
     if len(ordered_aliases) > 1 and not compose:

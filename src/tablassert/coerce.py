@@ -14,6 +14,10 @@ else:
     pl = LazyModule("polars")
 
 
+RAW_SOURCE_COLUMN_RE: re.Pattern[str] = re.compile(r"(?:[a-zA-Z_][a-zA-Z0-9_]*__)?column_\d+")
+"""Matches unencoded raw source columns (``column_<n>`` or ``<alias>__column_<n>``) so statistical coercions leave them untouched."""
+
+
 def sig(lf: pl.LazyFrame, col: str = "p_value", out: str = "statistical_significance_qualifier") -> pl.LazyFrame:
     """Create the ``statistical_significance_qualifier`` column (Biolink PR #1766).
 
@@ -766,7 +770,7 @@ def _plan(names: Sequence[str], rules: Sequence[_Rule]) -> list[_Choice]:
     for rule in rules:
         buckets: dict[str, list[str]] = {}
         for name in names:
-            if name in claimed:
+            if name in claimed or RAW_SOURCE_COLUMN_RE.fullmatch(name):
                 continue
             target: str | None = rule.classify(name)
             if target is not None:
