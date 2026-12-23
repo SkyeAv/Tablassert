@@ -653,6 +653,30 @@ Use the `"values"` token to reference column values in transformations.
 | `name` | Encoding | Yes | Encoding supplying the node's human-readable name. |
 | `category` | Encoding | Yes | Encoding supplying the node's Biolink category (e.g. `Gene` or `biolink:Gene`). |
 
+Use `identified` under a `subject` or `object` `NodeEncoding` when the source table already provides curated CURIEs, names, and Biolink categories:
+
+```yaml
+subject:
+  method: column
+  encoding: A
+  taxon: null  # optional; explicit null is allowed beside identified
+  identified:
+    name:
+      method: column
+      encoding: B
+    category:
+      method: column
+      encoding: C
+```
+
+Runtime contract for `identified` passthrough:
+
+- Rows with a blank CURIE, name, or category (after stripping surrounding whitespace) are dropped, and the dropped-row count is logged as a warning even when `--qc` is off.
+- Categories are case-sensitive Biolink class names (for example, `gene` fails at build time with `identified-bad-category`).
+- Passthrough nodes carry no `in_taxon`.
+- Non-null fullmap resolution options (`taxon`, `taxon_from`, `prioritize`, `avoid`, `exclude_prefixes`, `exclude_regex`) are rejected with `identified-resolution-conflict`; `taxon: null` is accepted.
+- Duplicate node IDs with conflicting attributes collapse deterministically with a warning logged: fullmap-resolved nodes win over passthrough nodes regardless of section order, and first-seen wins among conflicting passthrough rows.
+
 ### Qualifiers
 
 Add context to edges (anatomical location, disease context, etc.).

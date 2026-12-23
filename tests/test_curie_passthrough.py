@@ -7,7 +7,7 @@ import polars as pl
 import pydantic
 import pytest
 
-from tablassert import extras, rs
+from tablassert import extras, lib, rs
 from tablassert.cli import APP
 from tablassert.errors import TablassertError
 from tablassert.fullmap import resolve_batch
@@ -451,3 +451,309 @@ def test_curie_ranged_qualifier_still_requires_fullmap(tmp_path: Path) -> None:
     assert tc.requires_fullmap() is True
     with pytest.raises(TablassertError, match="fullmap-required"):
         tc.collect(None)
+
+
+def test_identified_allows_explicit_null_taxon() -> None:
+    enc = NodeEncoding.model_validate(
+        {
+            "method": "column",
+            "encoding": "A",
+            "taxon": None,
+            "identified": {"name": {"method": "column", "encoding": "B"}, "category": {"method": "value", "encoding": "Gene"}},
+        }
+    )
+    assert enc.taxon is None
+    assert enc.identified is not None
+
+
+def test_passthrough_audit_strips_name_whitespace_and_logs_blank_drops() -> None:
+    captured: list[str] = []
+    sink_id: int = lib.logger.add(lambda message: captured.append(message.record["message"]), level="WARNING")
+    try:
+        lf = pl.DataFrame(
+            {
+                "subject": [" HGNC:11998 ", "", "HGNC:1100"],
+                "subject_name": [" TP53 ", "EmptyCurie", "   "],
+                "subject_category": [" Gene ", "Gene", "Gene"],
+            }
+        ).lazy()
+        audited = passthrough_audit(lf, "subject").collect()
+    finally:
+        lib.logger.remove(sink_id)
+
+    assert audited.to_dicts() == [{"subject": "HGNC:11998", "subject_name": "TP53", "subject_category": "Gene"}]
+    assert any("dropped 2 of 3" in msg for msg in captured)
+
+
+def test_passthrough_duplicate_node_ids_collapse_with_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".tablassert" / "store").mkdir(parents=True, exist_ok=True)
+    data = tmp_path / "data.tsv"
+    data.write_text(
+        "\n".join(
+            [
+                "HGNC:1100\tBRCA1\tGene\tMONDO:0007254\tbreast cancer\tDisease",
+                "HGNC:1100\tbreast cancer 1\tGene\tMONDO:0007254\tbreast cancer\tDisease",
+                "HGNC:1100\tBRCA1\tProtein\tMONDO:0007254\tbreast cancer\tDisease",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    table = tmp_path / "table.yaml"
+    table.write_text(
+        f"""template:
+  source:
+    kind: text
+    local: {data}
+    delimiter: "\\t"
+    url:
+      - https://example.org/data.tsv
+  statement:
+    subject:
+      method: column
+      encoding: A
+      identified:
+        name:
+          method: column
+          encoding: B
+        category:
+          method: column
+          encoding: C
+    predicate: associated_with
+    object:
+      method: column
+      encoding: D
+      identified:
+        name:
+          method: column
+          encoding: E
+        category:
+          method: value
+          encoding: Disease
+  provenance:
+    repo: PMID
+    publication: "12345678"
+sections:
+  - {{}}
+""",
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    graph_file = tmp_path / "graph.yaml"
+    graph_file.write_text(
+        f"""name: dedup-passthrough-kg
+version: 0.1.0
+tables:
+  - {table}
+rig:
+{_rig_block(out_dir)}""",
+        encoding="utf-8",
+    )
+
+    captured: list[str] = []
+    sink_id: int = lib.logger.add(lambda message: captured.append(message.record["message"]), level="WARNING")
+    try:
+        APP(["build-kg", str(graph_file)], exit_on_error=False, result_action="return_value")
+    finally:
+        lib.logger.remove(sink_id)
+
+    nodes_file = out_dir / "dedup-passthrough-kg_0.1.0.nodes.ndjson"
+    rows = [json.loads(line) for line in nodes_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    hgnc_rows = [row for row in rows if row["id"] == "HGNC:1100"]
+    assert len(hgnc_rows) == 1
+    assert hgnc_rows[0]["name"] == "BRCA1"
+    assert hgnc_rows[0]["category"] == ["biolink:Gene"]
+    assert "in_taxon" not in hgnc_rows[0]
+    assert any("HGNC:1100" in msg and "duplicate node id" in msg for msg in captured)
+
+
+def test_mixed_cross_section_collision_prefers_fullmap_over_passthrough(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".tablassert" / "store").mkdir(parents=True, exist_ok=True)
+
+    fullmap_root = tmp_path / "fullmap"
+    fullmap_root.mkdir()
+    classes = fullmap_root / "classes.ndjson"
+    classes.write_text(json.dumps({"id": "HGNC:1100", "equivalent_identifiers": [{"identifier": "NCBIGene:672"}]}) + "\n", encoding="utf-8")
+    synonyms = fullmap_root / "synonyms.ndjson"
+    synonyms.write_text(
+        json.dumps({"curie": "HGNC:1100", "preferred_name": "BRCA1", "names": ["BRCA1", "brca1"], "types": ["Gene"], "taxa": ["NCBITaxon:9606"]})
+        + "\n",
+        encoding="utf-8",
+    )
+    db_path = fullmap_root / "data" / "fullmap.redb"
+    rs.build_fullmap_db(db_path, [classes], [synonyms])
+
+    pt_data = tmp_path / "passthrough.tsv"
+    pt_data.write_text("HGNC:1100\tBRCA1 alias\tGene\tMONDO:0007254\tbreast cancer\tDisease\n", encoding="utf-8")
+    fm_data = tmp_path / "fullmap.tsv"
+    fm_data.write_text("MONDO:0007254\tbreast cancer\tDisease\tbrca1\n", encoding="utf-8")
+
+    table_pt = tmp_path / "table_passthrough.yaml"
+    table_pt.write_text(
+        f"""template:
+  source:
+    kind: text
+    local: {pt_data}
+    delimiter: "\\t"
+    url:
+      - https://example.org/passthrough.tsv
+  statement:
+    subject:
+      method: column
+      encoding: A
+      identified:
+        name:
+          method: column
+          encoding: B
+        category:
+          method: column
+          encoding: C
+    predicate: associated_with
+    object:
+      method: column
+      encoding: D
+      identified:
+        name:
+          method: column
+          encoding: E
+        category:
+          method: value
+          encoding: Disease
+  provenance:
+    repo: PMID
+    publication: "11111111"
+sections:
+  - {{}}
+""",
+        encoding="utf-8",
+    )
+
+    table_fm = tmp_path / "table_fullmap.yaml"
+    table_fm.write_text(
+        f"""template:
+  source:
+    kind: text
+    local: {fm_data}
+    delimiter: "\\t"
+    url:
+      - https://example.org/fullmap.tsv
+  statement:
+    subject:
+      method: column
+      encoding: A
+      identified:
+        name:
+          method: column
+          encoding: B
+        category:
+          method: column
+          encoding: C
+    predicate: associated_with
+    object:
+      method: column
+      encoding: D
+  provenance:
+    repo: PMID
+    publication: "22222222"
+sections:
+  - {{}}
+""",
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    graph_file = tmp_path / "graph.yaml"
+    # Intentionally list the passthrough table FIRST so fullmap winning proves order independence.
+    graph_file.write_text(
+        f"""name: mixed-collision-kg
+version: 0.1.0
+fullmap: {db_path}
+tables:
+  - {table_pt}
+  - {table_fm}
+rig:
+{_rig_block(out_dir)}""",
+        encoding="utf-8",
+    )
+
+    captured: list[str] = []
+    sink_id: int = lib.logger.add(lambda message: captured.append(message.record["message"]), level="WARNING")
+    try:
+        APP(["build-kg", str(graph_file)], exit_on_error=False, result_action="return_value")
+    finally:
+        lib.logger.remove(sink_id)
+
+    nodes_file = out_dir / "mixed-collision-kg_0.1.0.nodes.ndjson"
+    rows = [json.loads(line) for line in nodes_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    ids = [row["id"] for row in rows]
+    assert len(ids) == len(set(ids))
+    nodes = {row["id"]: row for row in rows}
+    assert nodes["HGNC:1100"]["name"] == "BRCA1"
+    assert nodes["HGNC:1100"]["in_taxon"] == ["NCBITaxon:9606"]
+    assert "in_taxon" not in nodes["MONDO:0007254"]
+    assert any("HGNC:1100" in msg and "duplicate node id" in msg for msg in captured)
+
+
+def test_validate_and_build_share_fullmap_required_message(tmp_path: Path) -> None:
+    data = tmp_path / "data.tsv"
+    data.write_text("HGNC:11998\tTP53\tBRCA1\n", encoding="utf-8")
+    table = tmp_path / "table.yaml"
+    table.write_text(
+        f"""template:
+  source:
+    kind: text
+    local: {data}
+    delimiter: "\\t"
+    url:
+      - https://example.org/data.tsv
+  statement:
+    subject:
+      method: column
+      encoding: A
+      identified:
+        name:
+          method: column
+          encoding: B
+        category:
+          method: value
+          encoding: Gene
+    predicate: associated_with
+    object:
+      method: column
+      encoding: C
+  provenance:
+    repo: PMID
+    publication: "12345678"
+sections:
+  - {{}}
+""",
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    graph_file = tmp_path / "graph.yaml"
+    graph_file.write_text(
+        f"""name: shared-msg-kg
+version: 0.1.0
+tables:
+  - {table}
+rig:
+{_rig_block(out_dir)}""",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(TablassertError) as val_exc:
+        APP(["validate", str(graph_file), "--schema", "graph"], exit_on_error=False, result_action="return_value")
+    with pytest.raises(TablassertError) as build_exc:
+        APP(["build-kg", str(graph_file)], exit_on_error=False, result_action="return_value")
+
+    assert val_exc.value.code == "fullmap-required"
+    assert build_exc.value.code == "fullmap-required"
+    assert "CURIE-ranged qualifier" in str(val_exc.value)
+    assert str(val_exc.value) == str(build_exc.value)

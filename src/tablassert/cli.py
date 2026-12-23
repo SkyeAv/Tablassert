@@ -103,6 +103,12 @@ def _section_store_path(h: str, head: bool = False, release: bool = False, qc: b
     return STORE / f"{h}{suffix}.parquet"
 
 
+_FULLMAP_REQUIRED_MSG: str = (
+    "fullmap is required because at least one table section resolves a subject, object, or CURIE-ranged qualifier; "
+    "omit `fullmap` only when every subject/object uses `identified` passthrough and no CURIE-ranged qualifiers require resolution."
+)
+
+
 def _graph_cache_inputs(graph: Graph) -> dict[str, Any]:
     """Return graph-level values that change a cached section parquet's contents."""
     from tablassert.fullmap import fullmap_db_path
@@ -439,12 +445,7 @@ def build_graph_pipeline(
     if g.fullmap is not None:
         db = fullmap_db_path(g.fullmap)
     elif any(x.requires_fullmap() for x in tcode):
-        from tablassert.errors import TablassertError
-
-        raise TablassertError(
-            "fullmap is required because at least one table section uses entity resolution; omit `fullmap` only when every subject/object uses `identified` passthrough.",
-            code="fullmap-required",
-        )
+        raise TablassertError(f"{configuration_file}: {_FULLMAP_REQUIRED_MSG}", code="fullmap-required")
 
     # Stage 4/6: collect instructions.
     progress.stage("Collecting Instructions")
@@ -665,11 +666,7 @@ def validate_graph_pipeline(configuration_file: Path, progress: PipelineProgress
         advance()
 
     if g.fullmap is None and needs_fullmap:
-        raise TablassertError(
-            f"{configuration_file}: fullmap is required because at least one table section resolves a subject, object, or CURIE-ranged qualifier; "
-            "omit `fullmap` only when every subject/object uses `identified` passthrough and no CURIE-ranged qualifiers require resolution.",
-            code="fullmap-required",
-        )
+        raise TablassertError(f"{configuration_file}: {_FULLMAP_REQUIRED_MSG}", code="fullmap-required")
 
     logger.info("Validated graph {name}: {n} sections across {tables} tables", name=g.name, n=n, tables=len(g.tables))
 

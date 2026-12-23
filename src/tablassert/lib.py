@@ -2014,17 +2014,26 @@ def passthrough_audit(lf: pl.LazyFrame, col: str) -> pl.LazyFrame:
     cat_col: str = f"{col}_category"
     cleaned: pl.LazyFrame = lf.with_columns(
         pl.col(col).cast(pl.String).str.strip_chars().alias(col),
-        pl.col(name_col).cast(pl.String).alias(name_col),
+        pl.col(name_col).cast(pl.String).str.strip_chars().alias(name_col),
         pl.col(cat_col).cast(pl.String).str.strip_chars().alias(cat_col),
     )
-    filtered: pl.LazyFrame = cleaned.filter(
+    valid_mask: pl.Expr = (
         pl.col(col).is_not_null()
         & (pl.col(col) != "")
         & pl.col(name_col).is_not_null()
-        & (pl.col(name_col).str.strip_chars() != "")
+        & (pl.col(name_col) != "")
         & pl.col(cat_col).is_not_null()
         & (pl.col(cat_col) != "")
     )
+    counts: pl.DataFrame = cleaned.select(pl.len().alias("total"), valid_mask.sum().alias("kept")).collect()
+    total: int = int(counts["total"][0])
+    kept: int = int(counts["kept"][0] or 0)
+    dropped: int = total - kept
+    if dropped > 0:
+        logger.warning(
+            "Passthrough `{col}` dropped {dropped} of {total} row(s) with a blank CURIE, name, or category.", col=col, dropped=dropped, total=total
+        )
+    filtered: pl.LazyFrame = cleaned.filter(valid_mask)
     distinct_pairs: pl.DataFrame = filtered.select(col, cat_col).unique().collect()
     for val in distinct_pairs.get_column(col).to_list():
         text: str = str(val)
@@ -2493,7 +2502,8 @@ def _collect_subframes(
         LazyFrames. RIG summaries are computed later from the FINAL emitted
         KGX files, never from these intermediate frames.
     """
-    subnodes: list[pl.LazyFrame] = []
+    fullmap_subnodes: list[pl.LazyFrame] = []
+    passthrough_subnodes: list[pl.LazyFrame] = []
     subedges: list[pl.LazyFrame] = []
     for s in subgraphs:
         # Phase: scan.
@@ -2507,15 +2517,17 @@ def _collect_subframes(
         schema_names: list[str] = lf.collect_schema().names()
         node_cols: list[str] = [c for c in ("subject", "object") if f"{c}_pre_resolution" in schema_names or f"{c}_name" in schema_names]
         for col in node_cols:
-            partial, lf = normalize(lf, col, infores_id=infores_id, demote_categories=(f"{col}_pre_resolution" in schema_names))
-            subnodes.append(partial)
+            is_fullmap: bool = f"{col}_pre_resolution" in schema_names
+            partial, lf = normalize(lf, col, infores_id=infores_id, demote_categories=is_fullmap)
+            # Fullmap-resolved nodes precede passthrough nodes so canonical resolution wins ID collisions.
+            (fullmap_subnodes if is_fullmap else passthrough_subnodes).append(partial)
         # Drop internal pre-resolution snapshot columns from final edges.
         lf = lf.drop([c for c in lf.collect_schema().names() if c.endswith("_pre_resolution")])
         lf = fold_unknown_to_supporting_text(lf)
         subedges.append(lf)
         if on_subgraph is not None:
             on_subgraph()
-    return subnodes, subedges
+    return [*fullmap_subnodes, *passthrough_subnodes], subedges
 
 
 def _write_ndjson(
@@ -2563,13 +2575,35 @@ def _write_ndjson(
         on_collision: Collision policy for divergent same-id edges
             (``Graph.uuid_on_collision``).
     """
-    # Phase: write-nodes. Collection point: appending to output files.
+    # Phase: write-nodes. Collection point: collapse duplicate node IDs before writing.
     if on_phase is not None:
         on_phase("write-nodes")
     with nodes_tmp.open("a", encoding="utf-8") as f:
+        collected_nodes: list[pl.DataFrame] = []
         for subnode in subnodes:
             eagernode: pl.DataFrame = subnode.collect().unique(maintain_order=True)
-            eagernode.write_ndjson(f)
+            if eagernode.height > 0:
+                collected_nodes.append(eagernode)
+        if collected_nodes:
+            # subnodes is ordered with fullmap-resolved frames before passthrough frames, so
+            # keep="first" deterministically prefers canonical fullmap metadata over passthrough
+            # values and first-seen values among conflicting passthrough rows.
+            combined: pl.DataFrame = pl.concat(collected_nodes, how="diagonal_relaxed").unique(maintain_order=True)
+            deduped: pl.DataFrame = combined.unique(subset=["id"], keep="first", maintain_order=True)
+            if combined.height > deduped.height:
+                conflict_ids: list[str] = [
+                    str(v) for v in combined.group_by("id", maintain_order=True).len().filter(pl.col("len") > 1).get_column("id").to_list()
+                ]
+                sample: str = ", ".join(conflict_ids[:5])
+                if len(conflict_ids) > 5:
+                    sample = f"{sample}, ... (+{len(conflict_ids) - 5} more)"
+                logger.warning(
+                    "Collapsed {count} duplicate node id(s) with conflicting attributes ({sample}); "
+                    "kept the deterministic winner (fullmap-resolved over passthrough, otherwise first-seen).",
+                    count=len(conflict_ids),
+                    sample=sample,
+                )
+            deduped.write_ndjson(f)
 
     # Phase: write-edges.
     if on_phase is not None:

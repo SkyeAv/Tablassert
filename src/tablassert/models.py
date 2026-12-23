@@ -524,7 +524,7 @@ class NodeEncoding(Encoding):
         if not isinstance(data, dict) or data.get("identified") is None:
             return data
         resolution_keys: tuple[str, ...] = ("taxon", "taxon_from", "prioritize", "avoid", "exclude_prefixes", "exclude_regex")
-        present: list[str] = [k for k in resolution_keys if k in data and (k == "taxon" or data.get(k) is not None)]
+        present: list[str] = [k for k in resolution_keys if data.get(k) is not None]
         if present:
             raise TablassertValidationError(
                 f"`identified` passthrough is mutually exclusive with fullmap resolution options ({', '.join(present)}); remove them.",
