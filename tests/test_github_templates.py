@@ -314,3 +314,43 @@ def test_fetch_github_template_wraps_http_protocol_errors(tmp_path: Path, monkey
         ingests.fetch_github_template("github:org/repo/t.yaml@v1", cache_dir=cache_dir)
     assert isinstance(exc_info.value.__cause__, http.client.HTTPException)
     assert not cache_dir.exists()
+
+
+@pytest.mark.parametrize(
+    "bad_ref",
+    [
+        "github:org\n/repo/t.yaml@v1",
+        "github:org/repo\n/t.yaml@v1",
+        "github:org/repo/%2e%2e/t.yaml@v1",
+        "github:org/repo/t.yaml@a//b",
+        "github:org/repo/t.yaml@v1%2e0",
+        "github:org/repo/t.yaml@v1\n",
+    ],
+)
+def test_parse_github_ref_rejects_encoded_double_slash_and_newlines(bad_ref: str) -> None:
+    with pytest.raises(TablassertError, match="template-bad-github-ref"):
+        ingests.parse_github_ref(bad_ref)
+
+
+def test_to_sections_handles_null_template_and_rejects_orphan_select(tmp_path: Path) -> None:
+    sections = ingests.to_sections({"template": None, "sections": [{"a": 1}]}, tmp_path / "table.yaml")
+    assert sections[0]["a"] == 1
+
+    with pytest.raises(TablassertError, match="template-bad-github-ref"):
+        ingests.to_sections({"template": {"select": "gene_disease"}, "sections": [{}]}, tmp_path / "table.yaml")
+
+
+def test_fetch_github_template_rejects_oversized_payload_without_caching(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class _BigResp(BytesIO):
+        def __enter__(self) -> _BigResp:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    oversized = b"x" * (ingests._MAX_REMOTE_TEMPLATE_BYTES + 10)
+    monkeypatch.setattr(ingests, "urlopen", lambda _req, timeout=30: _BigResp(oversized))
+    cache_dir = tmp_path / "cache"
+    with pytest.raises(TablassertError, match="maximum allowed size"):
+        ingests.fetch_github_template("github:org/repo/big.yaml@v1", cache_dir=cache_dir)
+    assert not cache_dir.exists()

@@ -94,7 +94,8 @@ def to_yaml(p: Path, data: object) -> None:
         yaml.dump(data, f, Dumper=_IndentedSafeDumper, sort_keys=False, default_flow_style=False, allow_unicode=True, width=120)
 
 
-_GITHUB_SLUG_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9_.-]+$")
+_GITHUB_SLUG_RE: re.Pattern[str] = re.compile(r"[A-Za-z0-9_.-]+")
+_MAX_REMOTE_TEMPLATE_BYTES: int = 2 * 1024 * 1024
 
 
 def parse_github_ref(spec: str) -> tuple[str, str, str, str]:
@@ -106,12 +107,23 @@ def parse_github_ref(spec: str) -> tuple[str, str, str, str]:
     if len(parts) != 3 or not all(parts) or not ref:
         raise TablassertError(f"Remote template `from` must use `github:<owner>/<repo>/<path>@<ref>`, got {spec!r}.", code="template-bad-github-ref")
     owner, repo, path = parts
-    if not _GITHUB_SLUG_RE.match(owner) or owner in (".", "..") or not _GITHUB_SLUG_RE.match(repo) or repo in (".", ".."):
+    if not _GITHUB_SLUG_RE.fullmatch(owner) or owner in (".", "..") or not _GITHUB_SLUG_RE.fullmatch(repo) or repo in (".", ".."):
         raise TablassertError(f"Invalid GitHub owner/repo in template ref {spec!r}.", code="template-bad-github-ref")
     path_segments: list[str] = path.split("/")
-    if any(seg in ("", ".", "..") for seg in path_segments) or any(c in path for c in ("?", "#", "\\")) or any(c.isspace() for c in path):
+    if (
+        any(seg in ("", ".", "..") for seg in path_segments)
+        or any(c in path for c in ("?", "#", "\\", "%"))
+        or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in path)
+    ):
         raise TablassertError(f"Invalid file path in GitHub template ref {spec!r}.", code="template-bad-github-ref")
-    if ".." in ref or ref.startswith("/") or ref.endswith("/") or any(c in ref for c in ("?", "#", "\\")) or any(c.isspace() for c in ref):
+    if (
+        ".." in ref
+        or "//" in ref
+        or ref.startswith("/")
+        or ref.endswith("/")
+        or any(c in ref for c in ("?", "#", "\\", "%"))
+        or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in ref)
+    ):
         raise TablassertError(f"Invalid git ref in GitHub template ref {spec!r}.", code="template-bad-github-ref")
     return owner, repo, path, ref
 
@@ -134,9 +146,13 @@ def fetch_github_template(spec: str, *, cache_dir: Path | None = None) -> tuple[
         req = Request(url, headers={"User-Agent": "tablassert"})
         try:
             with urlopen(req, timeout=30) as resp:
-                raw_bytes = resp.read()
+                raw_bytes = resp.read(_MAX_REMOTE_TEMPLATE_BYTES + 1)
         except (URLError, OSError, HTTPException) as exc:
             raise TablassertError(f"Failed to fetch remote template {spec!r}: {exc}", code="template-bad-github-ref") from exc
+        if len(raw_bytes) > _MAX_REMOTE_TEMPLATE_BYTES:
+            raise TablassertError(
+                f"Remote template {spec!r} exceeds maximum allowed size ({_MAX_REMOTE_TEMPLATE_BYTES} bytes).", code="template-bad-github-ref"
+            )
 
     try:
         parsed: object = yaml.load(raw_bytes.decode("utf-8"), Loader=SAFE_YAML_LOADER)
@@ -170,9 +186,12 @@ def to_sections(instructions: dict[str, Any], table: Path, *, cache_dir: Path | 
     (``github:owner/repo/path.yaml@ref``), it is fetched/cached and merged under
     the local ``template``.
     """
-    template: dict[str, Any] = deepcopy(instructions.get("template", {}))
+    template: dict[str, Any] = deepcopy(instructions.get("template") or {})
     remote_ref: object = template.pop("from", None)
+    has_select: bool = "select" in template
     raw_select: object = template.pop("select", "template")
+    if has_select and remote_ref is None:
+        raise TablassertError("`template.select` requires `template.from`.", code="template-bad-github-ref")
     if not isinstance(raw_select, str) or not raw_select.strip():
         raise TablassertError(f"Remote template `select` must be a non-empty string key, got {raw_select!r}.", code="template-bad-github-ref")
     select_key: str = raw_select
