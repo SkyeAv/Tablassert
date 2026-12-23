@@ -1051,6 +1051,11 @@ def init(
         print(f"tablassert init: {file_conflicts[0]} exists and is not a directory.", file=sys.stderr)
         raise SystemExit(1)
 
+    dir_conflicts: list[Path] = [conflict for conflict in (graph_path, table_path) if conflict.is_dir()]
+    if dir_conflicts:
+        print(f"tablassert init: {dir_conflicts[0]} is a directory.", file=sys.stderr)
+        raise SystemExit(1)
+
     if not force and (graph_path.exists() or table_path.exists()):
         existing: Path = graph_path if graph_path.exists() else table_path
         print(f"tablassert init: {existing} already exists (use --force to overwrite).", file=sys.stderr)

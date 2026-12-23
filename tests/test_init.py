@@ -62,3 +62,15 @@ def test_init_reports_path_conflicts_as_cli_error(tmp_path: Path) -> None:
     with pytest.raises(SystemExit) as exc:
         APP(["init", str(project_dir)], exit_on_error=False, result_action="return_value")
     assert exc.value.code == 1
+
+    dir_graph_project = tmp_path / "dir-graph"
+    (dir_graph_project / "graph.yaml").mkdir(parents=True)
+    with pytest.raises(SystemExit) as exc_graph_dir:
+        APP(["init", str(dir_graph_project), "--force"], exit_on_error=False, result_action="return_value")
+    assert exc_graph_dir.value.code == 1
+
+    dir_table_project = tmp_path / "dir-table"
+    (dir_table_project / "tables" / "table.yaml").mkdir(parents=True)
+    with pytest.raises(SystemExit) as exc_table_dir:
+        APP(["init", str(dir_table_project), "--force"], exit_on_error=False, result_action="return_value")
+    assert exc_table_dir.value.code == 1
