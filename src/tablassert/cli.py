@@ -167,19 +167,7 @@ def _section_store_key_for_build(
 
 
 def _load_table_indexed(args: tuple[int, Path]) -> tuple[int, object]:
-    """Load one table, tagged with its input index (multiprocessing worker).
-
-    Runs in a pool subprocess, so it re-imports ``from_yaml`` locally (the
-    deferred import mirrors ``build_pipeline``). The carried index lets the
-    caller reassemble results in input order even though ``imap_unordered``
-    yields them in completion order.
-
-    Args:
-        args: ``(index, table_path)`` pair for one table.
-
-    Returns:
-        ``(index, parsed_yaml)`` so the caller can position the result by index.
-    """
+    """Load one table, tagged with its input index (multiprocessing worker)."""
     from tablassert.ingests import from_yaml
 
     idx, table = args
@@ -187,23 +175,29 @@ def _load_table_indexed(args: tuple[int, Path]) -> tuple[int, object]:
 
 
 def _extract_sections_indexed(args: tuple[int, object, Path]) -> tuple[int, list[dict[str, Any]]]:
-    """Extract sections from one loaded table, tagged with its input index (multiprocessing worker).
-
-    Runs in a pool subprocess, so it re-imports ``to_sections`` locally (the
-    deferred import mirrors ``build_pipeline``). The carried index lets the
-    caller reassemble per-table section lists in input order so the flattened
-    ``sections`` order is byte-identical to the old ``starmap`` result.
-
-    Args:
-        args: ``(index, parsed_yaml, table_path)`` triple for one table.
-
-    Returns:
-        ``(index, section_list)`` so the caller can position the result by index.
-    """
+    """Extract sections from one loaded table, tagged with its input index (multiprocessing worker)."""
     from tablassert.ingests import to_sections
 
     idx, raw, table = args
     return idx, to_sections(raw, table)  # pyright: ignore
+
+
+def _load_table_with_locations_indexed(args: tuple[int, Path]) -> tuple[int, tuple[object, dict[tuple[str | int, ...], tuple[Path, int, int]]]]:
+    """Load one table with YAML source locations, tagged with its input index (multiprocessing worker)."""
+    from tablassert.ingests import from_yaml_with_locations
+
+    idx, table = args
+    return idx, from_yaml_with_locations(table)
+
+
+def _extract_sections_with_locations_indexed(
+    args: tuple[int, tuple[object, dict[tuple[str | int, ...], tuple[Path, int, int]]], Path],
+) -> tuple[int, tuple[list[dict[str, Any]], list[dict[tuple[str | int, ...], tuple[Path, int, int]]]]]:
+    """Extract sections and source locations from one loaded table, tagged with its input index."""
+    from tablassert.ingests import to_sections_with_locations
+
+    idx, (raw, locs), table = args
+    return idx, to_sections_with_locations(raw, table, locs)  # pyright: ignore
 
 
 def _load_graph(configuration_file: Path) -> Graph:
@@ -218,14 +212,14 @@ def _load_graph(configuration_file: Path) -> Graph:
     Raises:
         GraphValidationError: If the graph fails Pydantic validation.
     """
-    from tablassert.ingests import from_yaml
+    from tablassert.ingests import from_yaml_with_locations
     from tablassert.models import Graph
 
-    raw: object = from_yaml(configuration_file)
+    raw, graph_locs = from_yaml_with_locations(configuration_file)
     try:
         return Graph.model_validate(raw)
     except pydantic.ValidationError as e:
-        raise GraphValidationError(configuration_file, flatten_pydantic_error(e)) from e
+        raise GraphValidationError(configuration_file, flatten_pydantic_error(e, source_file=configuration_file, locations=graph_locs)) from e
 
 
 def _run_cache_resume(cache: RunCache, entry: PlanEntry) -> tuple[int, pl.LazyFrame] | None:
@@ -365,9 +359,9 @@ def build_graph_pipeline(
     # imap_unordered yields in completion order, so each worker carries its input
     # index and we reassemble by index to keep raw[i] aligned with g.tables[i].
     start, advance, _ = progress.section_loop(len(g.tables), "Load")
-    raw: list[object] = [None for _ in g.tables]
+    raw: list[tuple[object, dict[tuple[str | int, ...], tuple[Path, int, int]]]] = [(None, {}) for _ in g.tables]
     with _pipeline_pool() as pool:
-        for idx, parsed in pool.imap_unordered(_load_table_indexed, enumerate(g.tables)):
+        for idx, parsed in pool.imap_unordered(_load_table_with_locations_indexed, enumerate(g.tables)):
             raw[idx] = parsed
             start(str(g.tables[idx]))
             advance()
@@ -378,12 +372,17 @@ def build_graph_pipeline(
     # flattened sections order is byte-identical to the old starmap result.
     start, advance, _ = progress.section_loop(len(g.tables), "Extract")
     temp: list[list[dict[str, Any]]] = [[] for _ in g.tables]
+    temp_locs: list[list[dict[tuple[str | int, ...], tuple[Path, int, int]]]] = [[] for _ in g.tables]
     with _pipeline_pool() as pool:
-        for idx, section_list in pool.imap_unordered(_extract_sections_indexed, zip(range(len(g.tables)), raw, g.tables, strict=True)):
+        for idx, (section_list, locs_list) in pool.imap_unordered(
+            _extract_sections_with_locations_indexed, zip(range(len(g.tables)), raw, g.tables, strict=True)
+        ):
             temp[idx] = section_list
+            temp_locs[idx] = locs_list
             start(str(g.tables[idx]))
             advance()
     sections: list[dict[str, Any]] = list(chain.from_iterable(temp))
+    section_locs: list[dict[tuple[str | int, ...], tuple[Path, int, int]]] = list(chain.from_iterable(temp_locs))
     n: int = len(sections)
     # Per-section source descriptors for the generated RIG's relevant-file cross-check:
     # each entry records the section's local file name and its validated source URLs.
@@ -400,7 +399,7 @@ def build_graph_pipeline(
     # while repeated sections pointing to the same unchanged file hash only once.
     content_hashes: dict[tuple[Path, int, int], str] = {}
     graph_inputs: dict[str, Any] = _graph_cache_inputs(g)
-    for s in sections:
+    for s, locs in zip(sections, section_locs, strict=True):
         h, _ = _section_store_key_for_build(s, configuration_file, content_hashes, graph_inputs=graph_inputs)
         start(f"{Path(str(s['config'])).stem} · {h[:8]}")
         # Mode flags change the cached parquet's content, so each combination caches
@@ -427,7 +426,8 @@ def build_graph_pipeline(
                 )
             )
         except pydantic.ValidationError as e:
-            raise SectionValidationError(configuration_file, h, flatten_pydantic_error(e)) from e
+            table_path = Path(str(s["config"]))
+            raise SectionValidationError(table_path, h, flatten_pydantic_error(e, source_file=table_path, locations=locs)) from e
         advance()
 
     db: Path = fullmap_db_path(g.fullmap)
@@ -572,29 +572,31 @@ def validate_pipeline(table_configuration_file: Path, progress: PipelineProgress
     Raises:
         SectionValidationError: If any section fails Pydantic validation.
     """
-    from tablassert.ingests import from_yaml, to_sections
+    from tablassert.ingests import from_yaml_with_locations, to_sections_with_locations
     from tablassert.lib import Tcode
     from tablassert.utils import STORE, mkhash
 
     # Stage 1/3: load tables.
     progress.stage("Loading Tables")
-    r: object = from_yaml(table_configuration_file)
+    r, table_locs = from_yaml_with_locations(table_configuration_file)
 
     # Stage 2/3: extract sections.
     progress.stage("Extracting Sections")
-    sections: list[dict[str, Any]] = to_sections(r, table_configuration_file)  # pyright: ignore
+    sections, section_locs = to_sections_with_locations(r, table_configuration_file, table_locs)  # pyright: ignore
     n: int = len(sections)
 
     # Stage 3/3: validate section syntax.
     progress.stage("Validating Section Syntax")
     start, advance, _ = progress.section_loop(n, "Validate")
-    for s in sections:
+    for s, locs in zip(sections, section_locs, strict=True):
         h: str = mkhash(s)
         start(f"{Path(str(s['config'])).stem} · {h[:8]}")
         try:
             Tcode.model_validate({**s, "store": (STORE / f"{h}.parquet")})
         except pydantic.ValidationError as e:
-            raise SectionValidationError(table_configuration_file, h, flatten_pydantic_error(e)) from e
+            raise SectionValidationError(
+                table_configuration_file, h, flatten_pydantic_error(e, source_file=table_configuration_file, locations=locs)
+            ) from e
         advance()
 
     logger.info("Validated {n} sections from {config}", n=n, config=table_configuration_file.name)
@@ -615,36 +617,37 @@ def validate_graph_pipeline(configuration_file: Path, progress: PipelineProgress
         GraphValidationError: If the graph YAML fails Pydantic validation.
         SectionValidationError: If any referenced table section fails validation.
     """
-    from tablassert.ingests import from_yaml, to_sections
+    from tablassert.ingests import from_yaml_with_locations, to_sections_with_locations
     from tablassert.lib import Tcode
     from tablassert.models import Graph
     from tablassert.utils import STORE, mkhash
 
     # Stage 1/2: validate the graph config.
     progress.stage("Validating Graph")
-    r: object = from_yaml(configuration_file)
+    r, graph_locs = from_yaml_with_locations(configuration_file)
     try:
         g: Graph = Graph.model_validate(r)
     except pydantic.ValidationError as e:
-        raise GraphValidationError(configuration_file, flatten_pydantic_error(e)) from e
+        raise GraphValidationError(configuration_file, flatten_pydantic_error(e, source_file=configuration_file, locations=graph_locs)) from e
 
     # Stage 2/2: validate every referenced table's sections.
     progress.stage("Validating Tables")
     # Expand each referenced table into sections up front so the bar total is known.
-    table_sections: list[tuple[Path, dict[str, Any]]] = []
+    table_sections: list[tuple[Path, dict[str, Any], dict[tuple[str | int, ...], tuple[Path, int, int]]]] = []
     for table in g.tables:
-        raw_table: object = from_yaml(table)
-        sections: list[dict[str, Any]] = to_sections(raw_table, table)  # pyright: ignore
-        table_sections.extend((table, section) for section in sections)
+        raw_table, table_locs = from_yaml_with_locations(table)
+        sections, sec_locs = to_sections_with_locations(raw_table, table, table_locs)  # pyright: ignore
+        for section, locs in zip(sections, sec_locs, strict=True):
+            table_sections.append((table, section, locs))
     n: int = len(table_sections)
     start, advance, _ = progress.section_loop(n, "Validate")
-    for table, s in table_sections:
+    for table, s, locs in table_sections:
         h: str = mkhash(s)
         start(f"{Path(str(s['config'])).stem} · {h[:8]}")
         try:
             Tcode.model_validate({**s, "store": (STORE / f"{h}.parquet")})
         except pydantic.ValidationError as e:
-            raise SectionValidationError(table, h, flatten_pydantic_error(e)) from e
+            raise SectionValidationError(table, h, flatten_pydantic_error(e, source_file=table, locations=locs)) from e
         advance()
 
     logger.info("Validated graph {name}: {n} sections across {tables} tables", name=g.name, n=n, tables=len(g.tables))
