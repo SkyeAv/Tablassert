@@ -101,9 +101,15 @@ log = [
 excel = [
     "fastexcel>=0.21.0",
 ]
+webui = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+]
 
 [dependency-groups]
 test = [
+    # Required by FastAPI TestClient in tests/test_webui.py.
+    "httpx>=0.28.0",
     "maturin>=1.10,<2.0",
     # Direct test import (excel fixtures); was only transitive via linkml 1.10,
     # which biolink-model 4.4.4's linkml 1.11 bump no longer pulls.
