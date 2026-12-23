@@ -9,8 +9,9 @@ from typing import Any
 import pytest
 
 from tablassert import biolink, extras
-from tablassert.cli import APP
-from tablassert.errors import MissingExtraError
+from tablassert.cli import APP, _hf_dataset_card
+from tablassert.errors import GraphValidationError, MissingExtraError
+from tablassert.models import Graph
 
 
 def _write_graph(tmp_path: Path, out_dir: Path) -> Path:
@@ -106,6 +107,44 @@ def test_publish_hf_refuses_missing_artifacts(monkeypatch: pytest.MonkeyPatch, t
     monkeypatch.setattr(extras, "require", lambda *a, **_kw: None)
     monkeypatch.chdir(tmp_path)
     graph = _write_graph(tmp_path, tmp_path / "missing_out")
+    with pytest.raises(SystemExit) as exc:
+        APP(["publish-hf", str(graph), "-r", "org/demo"], exit_on_error=False, result_action="return_value")
+    assert exc.value.code == 1
+
+
+@pytest.mark.parametrize("bad_repo", ["noslash", "../evil", "org/bad name", "a/b/c", "org/."])
+def test_publish_hf_rejects_invalid_repo_id(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, bad_repo: str) -> None:
+    monkeypatch.setattr(extras, "require", lambda *a, **_kw: None)
+    graph = _write_graph(tmp_path, tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        APP(["publish-hf", str(graph), "-r", bad_repo], exit_on_error=False, result_action="return_value")
+    assert exc.value.code == 1
+
+
+def test_publish_hf_handles_missing_and_invalid_graph_and_rigless_card(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(extras, "require", lambda *a, **_kw: None)
+    with pytest.raises(SystemExit) as exc_missing:
+        APP(["publish-hf", str(tmp_path / "missing.yaml"), "-r", "org/demo"], exit_on_error=False, result_action="return_value")
+    assert exc_missing.value.code == 1
+
+    bad_graph = tmp_path / "bad.yaml"
+    bad_graph.write_text("name: demo\nversion: 0.1.0\ntables: []\ndescription: legacy\n", encoding="utf-8")
+    with pytest.raises(GraphValidationError):
+        APP(["publish-hf", str(bad_graph), "-r", "org/demo"], exit_on_error=False, result_action="return_value")
+
+    rigless = Graph.model_validate({"name": "rigless-kg", "version": "0.1.0", "tables": [], "fullmap": ".fullmap"})
+    card = _hf_dataset_card(rigless)
+    assert "rigless-kg (0.1.0)" in card
+    assert "infores:tablassert" in card
+
+
+def test_publish_hf_refuses_empty_kgx_artifacts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(extras, "require", lambda *a, **_kw: None)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    (out_dir / "demo-kg_0.1.0.nodes.ndjson").write_text("", encoding="utf-8")
+    (out_dir / "demo-kg_0.1.0.edges.ndjson").write_text("", encoding="utf-8")
+    graph = _write_graph(tmp_path, out_dir)
     with pytest.raises(SystemExit) as exc:
         APP(["publish-hf", str(graph), "-r", "org/demo"], exit_on_error=False, result_action="return_value")
     assert exc.value.code == 1

@@ -1077,11 +1077,21 @@ def publish_hf(
     from tablassert import biolink, ingests
     from tablassert.models import Graph
 
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo_id) or any(seg in (".", "..") for seg in repo_id.split("/")):
+        print(f"tablassert publish-hf: invalid Hugging Face repo_id {repo_id!r} (expected 'owner/dataset').", file=sys.stderr)
+        raise SystemExit(1)
+
+    if not graph_configuration_file.is_file():
+        print(f"tablassert publish-hf: graph config not found: {graph_configuration_file}", file=sys.stderr)
+        raise SystemExit(1)
+
     raw: object = ingests.from_yaml(graph_configuration_file)
-    g: Graph = Graph.model_validate(raw)
+    try:
+        g: Graph = Graph.model_validate(raw)
+    except pydantic.ValidationError as e:
+        raise GraphValidationError(graph_configuration_file, flatten_pydantic_error(e)) from e
     stem: str = f"{g.name}_{g.version}"
-    rig = getattr(g, "rig", None)
-    configured_dir: Path = g.artifact_path if hasattr(g, "artifact_path") else (rig.artifact_base_path if rig is not None else Path("."))  # pyright: ignore[reportAttributeAccessIssue]
+    configured_dir: Path = g.artifact_path
     base_dir: Path = configured_dir if (configured_dir / f"{stem}.nodes.ndjson").is_file() else Path(".")
     nodes_path: Path = base_dir / f"{stem}.nodes.ndjson"
     edges_path: Path = base_dir / f"{stem}.edges.ndjson"
@@ -1089,6 +1099,10 @@ def publish_hf(
 
     if not nodes_path.is_file() or not edges_path.is_file():
         print(f"tablassert publish-hf: built KGX artifacts not found ({nodes_path}, {edges_path}).", file=sys.stderr)
+        raise SystemExit(1)
+
+    if nodes_path.stat().st_size == 0 or edges_path.stat().st_size == 0:
+        print(f"tablassert publish-hf: refusing to publish empty KGX artifact(s) ({nodes_path}, {edges_path}).", file=sys.stderr)
         raise SystemExit(1)
 
     report: dict[str, Any] = biolink.validate_kgx(nodes_path, edges_path)

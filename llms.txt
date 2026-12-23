@@ -24,7 +24,7 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 ## CLI and Runtime
 - [Fullmap Guide](docs/fullmap.md): entity-resolution database build pipeline and redb schema.
 - [CLI Entry Point](src/tablassert/cli_entry.py): console-script launcher (`main()`) and the `[cli]` runtime preflight.
-- [CLI Module](src/tablassert/cli.py): the seven command implementations and the build pipeline stages.
+- [CLI Module](src/tablassert/cli.py): the eight command implementations and the build pipeline stages.
 
 ## API Reference
 - [Entity Resolution](docs/api/fullmap.md): the lower-level `resolve()` and `quick_map()` API.
