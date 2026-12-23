@@ -221,3 +221,34 @@ def test_webui_build_serializes_concurrent_requests_and_handles_negative_paths(t
     assert final_resp.status_code == 200
     final_events = [json.loads(line) for line in final_resp.text.splitlines() if line.strip()]
     assert final_events[-1]["event"] == "done"
+
+
+@pytest.mark.parametrize("bad_port", [0, 70000])
+def test_webui_refuses_invalid_port(monkeypatch: pytest.MonkeyPatch, bad_port: int) -> None:
+    monkeypatch.setattr(extras, "require", lambda *a, **_kw: None)
+    with pytest.raises(SystemExit) as exc:
+        APP(["webui", "--port", str(bad_port)], exit_on_error=False, result_action="return_value")
+    assert exc.value.code == 1
+
+
+def test_webui_write_configs_rejects_path_type_conflicts(tmp_path: Path) -> None:
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient  # pyright: ignore[reportMissingImports]
+
+    file_root = tmp_path / "file_root"
+    file_root.write_text("not a dir", encoding="utf-8")
+    payload = _sample_payload(tmp_path / "data.tsv").model_dump()
+    payload["overwrite"] = True
+
+    client_file = TestClient(webui.create_app(output_dir=file_root))
+    resp_file = client_file.post("/api/build", json=payload)
+    assert resp_file.status_code == 409
+    assert json.loads(resp_file.text.strip())["event"] == "error"
+
+    dir_target = tmp_path / "dir_target"
+    (dir_target / "graph.yaml").mkdir(parents=True)
+    client_dir = TestClient(webui.create_app(output_dir=dir_target))
+    resp_dir = client_dir.post("/api/build", json=payload)
+    assert resp_dir.status_code == 409
+    assert json.loads(resp_dir.text.strip())["event"] == "error"

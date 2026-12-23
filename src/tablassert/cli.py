@@ -1040,6 +1040,9 @@ def webui(
     if host not in {"127.0.0.1", "localhost", "::1"}:
         print(f"tablassert webui: refusing non-localhost host {host!r}; bind to 127.0.0.1, localhost, or ::1.", file=sys.stderr)
         raise SystemExit(1)
+    if not (1 <= port <= 65535):
+        print(f"tablassert webui: invalid port {port}; expected 1-65535.", file=sys.stderr)
+        raise SystemExit(1)
 
     from tablassert.webui import run_server
 

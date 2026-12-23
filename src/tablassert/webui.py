@@ -219,6 +219,12 @@ def write_configs(output_dir: Path, table_cfg: dict[str, Any], graph_cfg: dict[s
     tables_dir: Path = output_dir / "tables"
     table_path: Path = tables_dir / "table.yaml"
     graph_path: Path = output_dir / "graph.yaml"
+    file_conflicts: list[Path] = [path for path in (output_dir, tables_dir) if path.exists() and not path.is_dir()]
+    if file_conflicts:
+        raise FileExistsError(f"Output path exists and is not a directory: {file_conflicts[0]}.")
+    dir_conflicts: list[Path] = [path for path in (graph_path, table_path) if path.is_dir()]
+    if dir_conflicts:
+        raise FileExistsError(f"Config target path is a directory: {dir_conflicts[0]}.")
     existing: list[Path] = [path for path in (graph_path, table_path) if path.exists()]
     if existing and not overwrite:
         joined: str = ", ".join(str(path) for path in existing)
