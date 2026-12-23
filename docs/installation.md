@@ -39,6 +39,7 @@ uv tool install "tablassert[cli]"   # or: pip install "tablassert[cli]"
 | `qc` | QC runtime (exact match, fuzzy match, abbreviation expansion, then a SapBERT embedding audit) | `scikit-learn`, `sentence-transformers` (`torch` + `numpy` arrive transitively; `rapidfuzz` is a core dependency) |
 | `log` | loguru-backed file/progress logging (rotation, enqueue) | `loguru` |
 | `excel` | Excel (`.xlsx`) input via Polars' `calamine` engine | `fastexcel` |
+| `iceberg` | Apache Iceberg source reader (`kind: iceberg`) | `pyiceberg` |
 
 Install any extra the same way: `uv tool install "tablassert[<extra>]"` or
 `pip install "tablassert[<extra>]"`, and combine them as `"tablassert[cli,qc]"`. Wheels ship for
@@ -74,6 +75,7 @@ fails, not a failure report):
 | `build-kg --qc` | `[qc]` | Before the build starts: the QC audit runs at the very end of the build, so a late failure would cost the entire entity-resolution pass |
 | `build-fullmap` | `[aria2]` | Before the first download, to pick the downloader: bundled aria2c when the extra is installed, Python downloader otherwise (announced on stderr and logged either way; never a missing-extra failure) |
 | `lib.excel()` | `[excel]` | Before `pl.read_excel()` when `engine == "calamine"` (explicit non-calamine engines such as `openpyxl` remain independent) |
+| `kind: iceberg` | `[iceberg]` | Before loading an Iceberg catalog and scanning a table via `pl.scan_iceberg` |
 
 A partially installed extra names every package it is still missing, so installing them is one step
 rather than a retry loop. Library calls that reach an optional import directly (for example
