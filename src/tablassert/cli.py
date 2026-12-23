@@ -20,7 +20,7 @@ import cyclopts
 
 from tablassert import extras, net
 from tablassert._lazy import LazyModule
-from tablassert.errors import BabelDownloadError, GraphValidationError, SectionValidationError, flatten_pydantic_error
+from tablassert.errors import BabelDownloadError, GraphValidationError, SectionValidationError, TablassertError, flatten_pydantic_error
 from tablassert.log import cat
 
 if TYPE_CHECKING:
@@ -103,21 +103,32 @@ def _section_store_path(h: str, head: bool = False, release: bool = False, qc: b
     return STORE / f"{h}{suffix}.parquet"
 
 
+_FULLMAP_REQUIRED_MSG: str = (
+    "fullmap is required because at least one table section resolves a subject, object, or CURIE-ranged qualifier; "
+    "omit `fullmap` only when every subject/object uses `identified` passthrough and no CURIE-ranged qualifiers require resolution."
+)
+
+
 def _graph_cache_inputs(graph: Graph) -> dict[str, Any]:
     """Return graph-level values that change a cached section parquet's contents."""
     from tablassert.fullmap import fullmap_db_path
 
-    fullmap: Path = fullmap_db_path(graph.fullmap).resolve()
-    try:
-        stat = fullmap.stat()
-    except FileNotFoundError:
-        fullmap_signature: tuple[int, int] = (-1, -1)
+    fullmap_identity: tuple[str, int, int] | None
+    if graph.fullmap is None:
+        fullmap_identity = None
     else:
-        # This mirrors fullmap's reader-cache rebuild boundary without hashing a
-        # potentially multi-gigabyte primary-plus-shards database on every build.
-        fullmap_signature = (stat.st_mtime_ns, stat.st_size)
+        fullmap: Path = fullmap_db_path(graph.fullmap).resolve()
+        try:
+            stat = fullmap.stat()
+        except FileNotFoundError:
+            fullmap_signature: tuple[int, int] = (-1, -1)
+        else:
+            # This mirrors fullmap's reader-cache rebuild boundary without hashing a
+            # potentially multi-gigabyte primary-plus-shards database on every build.
+            fullmap_signature = (stat.st_mtime_ns, stat.st_size)
+        fullmap_identity = (str(fullmap), fullmap_signature[0], fullmap_signature[1])
     return {
-        "fullmap": (str(fullmap), *fullmap_signature),
+        "fullmap": fullmap_identity,
         "infores": graph.infores_id,
         "qc_similarity_threshold": graph.qc_similarity_threshold,
         "qc_fuzzy_ratio_threshold": graph.qc_fuzzy_ratio_threshold,
@@ -430,7 +441,11 @@ def build_graph_pipeline(
             raise SectionValidationError(configuration_file, h, flatten_pydantic_error(e)) from e
         advance()
 
-    db: Path = fullmap_db_path(g.fullmap)
+    db: Path | None = None
+    if g.fullmap is not None:
+        db = fullmap_db_path(g.fullmap)
+    elif any(x.requires_fullmap() for x in tcode):
+        raise TablassertError(f"{configuration_file}: {_FULLMAP_REQUIRED_MSG}", code="fullmap-required")
 
     # Stage 4/6: collect instructions.
     progress.stage("Collecting Instructions")
@@ -638,14 +653,20 @@ def validate_graph_pipeline(configuration_file: Path, progress: PipelineProgress
         table_sections.extend((table, section) for section in sections)
     n: int = len(table_sections)
     start, advance, _ = progress.section_loop(n, "Validate")
+    needs_fullmap: bool = False
     for table, s in table_sections:
         h: str = mkhash(s)
         start(f"{Path(str(s['config'])).stem} · {h[:8]}")
         try:
-            Tcode.model_validate({**s, "store": (STORE / f"{h}.parquet")})
+            tc: Tcode = Tcode.model_validate({**s, "store": (STORE / f"{h}.parquet")})
         except pydantic.ValidationError as e:
             raise SectionValidationError(table, h, flatten_pydantic_error(e)) from e
+        if tc.requires_fullmap():
+            needs_fullmap = True
         advance()
+
+    if g.fullmap is None and needs_fullmap:
+        raise TablassertError(f"{configuration_file}: {_FULLMAP_REQUIRED_MSG}", code="fullmap-required")
 
     logger.info("Validated graph {name}: {n} sections across {tables} tables", name=g.name, n=n, tables=len(g.tables))
 

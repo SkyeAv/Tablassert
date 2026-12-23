@@ -22,6 +22,7 @@ from tablassert.biolink import (
     Predicates,
     Qualifiers,
     resolve_association_class,
+    resolve_node_category,
 )
 from tablassert.coerce import coerced_target
 from tablassert.enums import (
@@ -433,6 +434,32 @@ class Encoding(TablaBase):
     )
 
 
+class IdentifiedSpec(TablaBase):
+    """Passthrough metadata for a pre-identified CURIE column (skips fullmap resolution)."""
+
+    name: Encoding = Field(..., description="Encoding supplying the node's human-readable name.")
+    category: Encoding = Field(..., description="Encoding supplying the node's Biolink category (e.g. `Gene` or `biolink:Gene`).")
+
+    @model_validator(mode="after")
+    def validate_literal_category(self: Self) -> Self:
+        if self.category.method == EncodingMethods.VALUE:
+            raw: str = str(self.category.encoding).strip().removeprefix("biolink:")
+            try:
+                Categories(raw)
+            except ValueError as e:
+                raise TablassertValidationError(
+                    f"`identified.category` literal must be a valid Biolink category, got {self.category.encoding!r}.", code="identified-bad-category"
+                ) from e
+            curie: str = f"biolink:{raw}"
+            if resolve_node_category(curie) != curie:
+                raise TablassertValidationError(
+                    f"`identified.category` literal {self.category.encoding!r} cannot be emitted verbatim as a KGX node category "
+                    "by the pinned Biolink model.",
+                    code="identified-bad-category",
+                )
+        return self
+
+
 class NodeEncoding(Encoding):
     taxon: PositiveInt | None = Field(
         9606,
@@ -486,6 +513,24 @@ class NodeEncoding(Encoding):
         description="Regex patterns; any resolved CURIE matching one is dropped during entity resolution (case-sensitive).",
         examples=[["^OMIM:\\d+$"]],
     )
+    identified: IdentifiedSpec | None = Field(
+        None, description="Passthrough mode for pre-identified CURIE columns; skips fullmap resolution when `name` and `category` are supplied."
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def identified_excludes_resolution_options(cls, data: Any) -> Any:
+        """Reject `identified` combined with fullmap resolution options."""
+        if not isinstance(data, dict) or data.get("identified") is None:
+            return data
+        resolution_keys: tuple[str, ...] = ("taxon", "taxon_from", "prioritize", "avoid", "exclude_prefixes", "exclude_regex")
+        present: list[str] = [k for k in resolution_keys if data.get(k) is not None]
+        if present:
+            raise TablassertValidationError(
+                f"`identified` passthrough is mutually exclusive with fullmap resolution options ({', '.join(present)}); remove them.",
+                code="identified-resolution-conflict",
+            )
+        return data
 
     @field_validator("exclude_regex", mode="after")
     @classmethod
@@ -612,6 +657,15 @@ class Qualifier(NodeEncoding):
             )
         return self
 
+    @model_validator(mode="after")
+    def reject_identified_on_qualifier(self: Self) -> Self:
+        """Reject `identified` on qualifiers; passthrough applies only to subject/object nodes."""
+        if self.identified is not None:
+            raise TablassertValidationError(
+                "`identified` only applies to `subject` and `object`, not qualifiers.", code="qualifier-identified-unsupported"
+            )
+        return self
+
 
 class Statement(TablaBase):
     subject: NodeEncoding = Field(..., description="Subject node encoding and mapping configuration.")
@@ -660,19 +714,20 @@ class Statement(TablaBase):
         would have no valid resolution order. All four failures are config-time so a
         bad reference dies at load, not hours into a build.
         """
-        resolved: dict[str, NodeEncoding | Qualifier] = {
+        all_columns: dict[str, NodeEncoding | Qualifier] = {
             "subject": self.subject,
             "object": self.object,
             **{str(q.qualifier): q for q in self.qualifiers or [] if q.resolved},
         }
-        for name, encoding in resolved.items():
+        resolved: dict[str, NodeEncoding | Qualifier] = {name: enc for name, enc in all_columns.items() if getattr(enc, "identified", None) is None}
+        for name, encoding in all_columns.items():
             target: str | None = getattr(encoding, "taxon_from", None)
             if target is None:
                 continue
             if target not in resolved:
                 raise TablassertValidationError(
-                    f"`taxon_from: {target}` on `{name}` does not name a resolved node column of this statement; "
-                    "expected `subject`, `object`, or a CURIE-ranged qualifier key.",
+                    f"`taxon_from: {target}` on `{name}` does not name a fullmap-resolved node column of this statement; "
+                    "expected a non-passthrough `subject`, `object`, or CURIE-ranged qualifier key.",
                     code="taxon-from-unknown-column",
                 )
             if target == name:
@@ -1350,7 +1405,14 @@ class Graph(TablaBase):
     name: str = Field(..., description="Graph name written into output metadata.")
     version: str = Field(..., description="Graph version label.")
     tables: list[Path] = Field(..., description="Paths to table YAML files included in this graph.", examples=[["tables/tutorial-table.yaml"]])
-    fullmap: Path = Field(..., description="Base fullmap directory or fullmap redb file for entity resolution.", examples=[".fullmap"])
+    fullmap: Path | None = Field(
+        None,
+        description=(
+            "Base fullmap directory or fullmap redb file for entity resolution. Optional only when every subject/object uses "
+            "`identified` passthrough and no CURIE-ranged qualifiers (including `anatomical_context_qualifier`) require resolution."
+        ),
+        examples=[".fullmap"],
+    )
     rig: RIGConfig | None = Field(
         default=None,
         description="Optional Resource Ingest Guide metadata emitted as <name>_<version>.RIG.yaml. Omit it for draft/internal builds: KGX artifacts still build, with `infores` and `output_dir` supplying the fallbacks RIG metadata normally provides.",
