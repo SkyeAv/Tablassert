@@ -1665,6 +1665,9 @@ class Tcode(Section):
         1,
         description="1-based position of this section within its table config file (document order); stamped by ingests.to_sections and used to name the inlined Study.",
     )
+    remote_template: dict[str, str] | None = Field(
+        None, description="Resolved remote GitHub template provenance (`ref`, `select`, `sha256`) stamped by ingests.to_sections."
+    )
     qc_similarity_threshold: float = Field(0.5)
     qc_fuzzy_ratio_threshold: float = Field(70.0)
     qc_fuzzy_partial_threshold: float = Field(80.0)

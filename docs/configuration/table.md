@@ -81,6 +81,24 @@ sections:
       predicate: treats  # Replaces the template predicate
 ```
 
+### Remote template inheritance (GitHub)
+
+A table config can start from a YAML template stored in a GitHub repository instead of repeating shared configuration in every file. Declare `template.from` with a pinned reference and optional `template.select`:
+
+```yaml
+template:
+  from: github:org/repo/templates/gene.yaml@v1.0.0
+  select: gene_disease  # Optional mapping key inside the remote file (default: template)
+  statement:
+    predicate: related_to
+```
+
+- `from` uses `github:<owner>/<repo>/<path>@<ref>`. The ref is part of the cache key, so pin it to a tag, branch, or commit SHA; a commit SHA is recommended for reproducible builds. Non-GitHub URLs and unpinned specs (no `@<ref>`) are rejected with `template-bad-github-ref`.
+- `select` names the top-level mapping in the remote YAML to inherit from. It defaults to `template`, must be a non-empty string, and fails with `template-bad-github-ref` when the remote file has no mapping under that key.
+- Local `template` keys are merged over the selected remote mapping with the same `fastmerge` rules used for sections: local scalars replace remote scalars, dictionaries merge recursively, and lists are extended rather than replaced. A remote `source.url` list and a local `source.url` list therefore concatenate, in remote-first order.
+- Fetched templates are cached under `<workspace>/templates/` (the global workspace, `~/.config/tablassert` by default; see [Installation](../installation.md)). A cached reference is reused without a network request, so builds keep working offline once the template has been fetched. Changing the ref, path, or repository changes the cache key and triggers a new fetch.
+- The resolved source is recorded in each section's `remote_template` field (`ref`, `select`, and the content `sha256`), which also participates in the section store key.
+
 ## Configuration Schema
 
 ### Source
