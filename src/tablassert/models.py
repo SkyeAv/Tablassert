@@ -328,7 +328,7 @@ class HFSource(TablaBase):
     kind: Literal[Files.HF] = Field(Files.HF, description="Source kind; must be 'hf'.")
     repo_id: str = Field(..., min_length=1, description="Hugging Face dataset repository ID (e.g. `org/dataset`).")
     config: str | None = Field(None, description="Optional dataset configuration/subset name.")
-    split: str = Field("train", description="Dataset split to load (defaults to `train`).")
+    split: str = Field("train", min_length=1, description="Dataset split to load (defaults to `train`).")
     revision: str | None = Field(None, description="Optional git revision or commit SHA to pin for reproducible builds.")
     url: list[HttpUrl] = Field(default_factory=list, description="Provenance URLs; defaults to the Hugging Face dataset URL.")
     row_slice: list[NonNegativeInt | Literal[Tokens.AUTO]] | None = Field(
@@ -336,6 +336,21 @@ class HFSource(TablaBase):
     )
     rows: list[NonNegativeInt] | None = Field(None, description="Explicit zero-based row indices to retain (mutually exclusive with `row_slice`).")
     reindex: list[Reindex] | None = Field(None, description="Sequential row filters applied using source column values.")
+
+    @field_validator("repo_id", mode="after")
+    @classmethod
+    def validate_repo_id(cls, value: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?", value) or any(seg in (".", "..") for seg in value.split("/")):
+            raise ValueError(f"Invalid Hugging Face dataset repo_id: {value!r}.")
+        return value
+
+    @field_validator("split", mode="after")
+    @classmethod
+    def validate_split(cls, value: str) -> str:
+        stripped: str = value.strip()
+        if not stripped:
+            raise ValueError("`split` must not be blank.")
+        return stripped
 
     @model_validator(mode="after")
     def default_hf_url_and_row_slice(self: Self) -> Self:

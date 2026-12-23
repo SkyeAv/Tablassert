@@ -1193,6 +1193,10 @@ def hf(repo_id: str, config: str | None = None, split: str = "train", revision: 
 
     ds = load_dataset(repo_id, name=config, split=split, revision=revision)
     arrow_tbl = getattr(getattr(ds, "data", None), "table", None)
+    if arrow_tbl is None and (isinstance(ds, dict) or (hasattr(ds, "keys") and not hasattr(ds, "column_names"))):
+        raise TablassertError(
+            f"Hugging Face dataset {repo_id!r} returned a multi-split mapping instead of a single split ({split!r}).", code="source-file-unreadable"
+        )
     df: pl.DataFrame = pl.from_arrow(arrow_tbl) if arrow_tbl is not None else pl.from_dicts(list(ds))  # pyright: ignore[reportAssignmentType]
     lf: pl.LazyFrame = df.lazy()
     names: list[str] = list(lf.collect_schema().names())
