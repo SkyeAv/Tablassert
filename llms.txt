@@ -10,7 +10,7 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 - [README](README.md): high-level overview, install snippets, and one-command graph build.
 - [Documentation Site Home](docs/index.md): docs landing page and navigation context.
 - [Installation Guide](docs/installation.md): three install paths (PyPI, GitHub main, development from source), platform and Rust-toolchain notes, and the missing-extra behavior. Optional extras: `cli`, `rt`, `aria2`, `qc`, `log`, and `excel`.
-- [CLI Reference](docs/cli.md): the seven commands (`build-fullmap`, `build-kg`, `migrate-workspace`, `quick-map`, `validate`, `validate-kgx`, and `workspace`) plus the app-level `--version` flag.
+- [CLI Reference](docs/cli.md): the eight commands (`build-fullmap`, `build-kg`, `draft`, `migrate-workspace`, `quick-map`, `validate`, `validate-kgx`, and `workspace`) plus the app-level `--version` flag.
 - [Tutorial](docs/tutorial.md): first end-to-end run from CSV input to KGX NDJSON output.
 
 ## YAML Authoring
@@ -24,7 +24,7 @@ Current CLI behavior queries an embedded redb database whose primary file is `fu
 ## CLI and Runtime
 - [Fullmap Guide](docs/fullmap.md): entity-resolution database build pipeline and redb schema.
 - [CLI Entry Point](src/tablassert/cli_entry.py): console-script launcher (`main()`) and the `[cli]` runtime preflight.
-- [CLI Module](src/tablassert/cli.py): the seven command implementations and the build pipeline stages.
+- [CLI Module](src/tablassert/cli.py): the eight command implementations and the build pipeline stages.
 
 ## API Reference
 - [Entity Resolution](docs/api/fullmap.md): the lower-level `resolve()` and `quick_map()` API.
