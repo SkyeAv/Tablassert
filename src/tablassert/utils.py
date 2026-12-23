@@ -85,6 +85,23 @@ def file_content_hash(path: Path, *, config: Path | None = None, section_label: 
         raise SourceFileError(resolved, str(e), config=config, section_label=section_label) from e
 
 
+def directory_content_hash(path: Path, *, config: Path | None = None, section_label: str | None = None) -> str:
+    """XXH64 digest over all regular files inside a directory (used for Delta Lake tables)."""
+    resolved: Path = path.resolve()
+    if not resolved.exists():
+        raise SourceFileError(resolved, "no such directory", config=config, section_label=section_label)
+    if not resolved.is_dir():
+        raise SourceFileError(resolved, "not a directory", config=config, section_label=section_label)
+    entries: list[tuple[str, str]] = []
+    for item in sorted(p for p in resolved.rglob("*") if p.is_file()):
+        rel: str = item.relative_to(resolved).as_posix()
+        try:
+            entries.append((rel, rs.xxh64_file(str(item))))
+        except OSError as e:
+            raise SourceFileError(item, str(e), config=config, section_label=section_label) from e
+    return mkhash(entries)
+
+
 def section_store_key(section: Any, local: Path | None = None, *, content_digest: str | None = None) -> str:
     """Content-addressed identity for a section's cached parquet store.
 

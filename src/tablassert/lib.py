@@ -1189,6 +1189,11 @@ def delta(p: Path, version: int | None = None) -> pl.LazyFrame:
     from tablassert import extras
 
     extras.require("delta", required_by="kind: delta")
+    resolved: Path = p.resolve()
+    if not resolved.exists():
+        raise SourceFileError(resolved, "no such directory")
+    if not resolved.is_dir():
+        raise SourceFileError(resolved, "not a directory")
     lf: pl.LazyFrame = pl.scan_delta(str(p), version=version) if version is not None else pl.scan_delta(str(p))
     names: list[str] = list(lf.collect_schema().names())
     return lf.rename(dict(zip(names, (f"column_{i + 1}" for i in range(len(names))), strict=True)))
