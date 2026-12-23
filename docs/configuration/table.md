@@ -354,6 +354,54 @@ reindex:
 To split one file into two complementary sections, use the same list under `join` in one section and
 under `antijoin` in the other; see [Identifier Allow-list and Deny-list](../examples.md#identifier-allow-list-and-deny-list).
 
+#### Multi-Source Composition (`sources` and `compose`)
+
+A section can declare `sources: {<alias>: <Source>, ...}` instead of a single `source:` (`source` and `sources` are mutually exclusive) along with an ordered `compose:` list of join and antijoin steps.
+
+- **Row-identity contract:** Source aliases must match `[a-zA-Z_][a-zA-Z0-9_]*` (and cannot be `"composed"`). The first declared alias in `sources` is the **primary source**. When a section inherits `sources` from a template and redeclares the template's primary alias, the section's declared order wins (with inherited-only aliases appended); patching only secondary sources keeps the template's primary source first. The primary source supplies `extracted_from_row_number` (`row:<N>` StudyResult IDs), serves as the target for bare column letters such as `A`, and must be the `left` operand of `compose[0]`. Joins preserve primary-source row order (`maintain_order="left"` / `"left_right"`), and `right`/`full` joins fail with `compose-unmatched-primary-row` if any right-only row lacks a primary-source `extracted_from_row_number`.
+- **Step chaining:** `compose` is required whenever more than one source is declared, `"composed"` is reserved for `left` on steps with `i > 0` (referring to the primary source prefix on the accumulated frame; otherwise `left` must name an alias already retained), and a value-retaining join cannot re-join a `right` alias already present in the accumulated frame. Every non-primary declared source must appear as a `right` operand in at least one step; an unused source fails with `compose-unused-source` instead of being scanned and dropped while its provenance is still emitted. Joins with `how: semi` or `how: anti` filter the left frame without retaining right-side columns, so a `right` alias that has not been retained by a payload join cannot be referenced by later `left` operands or `alias:COL` encodings.
+- **Preserved join keys & provenance:** Joins that retain right-side payloads (`inner`, `left`, `right`, `full`) keep namespaced right join-key columns (`<alias>__column_<n>`) available for `alias:COL` encodings and subsequent joins. Each named source applies its own `row_slice`, `rows`, and `reindex` filters before composition. Named-source `url` lists are combined for automatic edge provenance; when `provenance.override.upstream_source_record_urls` is set, the edge uses that mapping instead, and when `provenance.override.sources` is set, the edge uses only the explicit retrieval entries.
+
+##### ComposeStep
+
+| Field | Type | Required | Description |
+| ------- | ------ | ---------- | ------------- |
+| `left` | String | Yes | Left source alias (must be the primary source on step 0; `"composed"` or an already-joined alias on later steps) |
+| `right` | String | Yes | Right source alias from `sources` to join or antijoin against |
+| `how` | String | No | Polars join strategy: `"inner"`, `"left"`, `"right"`, `"full"`, `"semi"`, or `"anti"`. Defaults to `"left"`. |
+| `on` | String\|Map[String, String] | Yes | Join key column letter(s): one Excel column (`A`) for both sides, or `{"left": "A", "right": "B"}` |
+
+**Example:**
+
+```yaml
+sources:
+  facts:
+    kind: text
+    local: ./data/facts.tsv
+    delimiter: "\t"
+    url:
+      - https://example.org/facts.tsv
+  lookup:
+    kind: text
+    local: ./data/lookup.tsv
+    delimiter: "\t"
+    url:
+      - https://example.org/lookup.tsv
+  blocklist:
+    kind: text
+    local: ./data/blocklist.tsv
+    delimiter: "\t"
+    url:
+      - https://example.org/blocklist.tsv
+compose:
+  - {left: facts, right: lookup, how: left, on: A}
+  - {left: composed, right: blocklist, how: anti, on: A}
+statement:
+  subject: {method: column, encoding: A}         # Primary source (facts) column A
+  predicate: associated_with
+  object: {method: column, encoding: "lookup:B"}  # Joined lookup source column B
+```
+
 ### Statement (Triple Definition)
 
 Defines subject-predicate-object relationships.
@@ -438,7 +486,7 @@ subject:
   encoding: A  # Read from column A
 ```
 
-At runtime those letters are converted internally to Polars column names such as `column_1`, but those internal names are not valid configuration values.
+At runtime those letters are converted internally to Polars column names such as `column_1`, but those internal names are not valid configuration values. For multi-source sections (`sources:` + `compose:`), prefix a non-primary source column with `<alias>:<COL>` (for example `lookup:B`), while bare letters such as `A` refer to the first declared (primary) source.
 
 #### `split_by`
 

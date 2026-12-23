@@ -8,7 +8,20 @@ import yaml
 
 # PyYAML does not provide libyaml wheels for every new interpreter. Both loaders
 # reject unsafe Python object construction; prefer the C implementation when available.
-SAFE_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+_BASE_SAFE_YAML_LOADER: type[yaml.SafeLoader] = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+class _SafeConfigLoader(_BASE_SAFE_YAML_LOADER):
+    """Safe YAML loader that preserves literal ``on`` mapping keys before YAML 1.1 bool resolution."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        for key_node, _ in node.value:
+            if isinstance(key_node, yaml.ScalarNode) and key_node.value == "on" and key_node.tag == "tag:yaml.org,2002:bool":
+                key_node.tag = "tag:yaml.org,2002:str"
+        return super().construct_mapping(node, deep=deep)
+
+
+SAFE_YAML_LOADER = _SafeConfigLoader
 
 
 def fastmerge(a: list[Any] | dict[str, Any], b: list[Any] | dict[str, Any]) -> Any:
@@ -103,8 +116,21 @@ def to_sections(instructions: dict[str, Any], table: Path) -> list[dict[str, Any
     """
     template: dict[str, Any] = instructions.get("template", {})
     template["config"] = table
+    template_sources: Any = template.get("sources")
     sections: list[dict[str, Any]] = instructions.get("sections", [{}])
     merged: list[dict[str, Any]] = [fastmerge(deepcopy(template), x) for x in sections]
-    for index, section in enumerate(merged, start=1):
+    for index, (raw_section, section) in enumerate(zip(sections, merged, strict=True), start=1):
+        # Preserve a section's explicit source order when it declares sources without inheriting
+        # an earlier template primary alias, or when it redeclares the template's primary alias.
+        # Partial overrides targeting only secondary inherited sources keep the template's primary first.
+        if isinstance(raw_section, dict) and isinstance(raw_section.get("sources"), dict) and isinstance(section.get("sources"), dict):
+            sec_sources: dict[str, Any] = raw_section["sources"]
+            merged_sources: dict[str, Any] = section["sources"]
+            has_template_primary: bool = isinstance(template_sources, dict) and bool(template_sources)
+            if not has_template_primary or next(iter(template_sources)) in sec_sources:
+                section["sources"] = {
+                    **{k: merged_sources[k] for k in sec_sources if k in merged_sources},
+                    **{k: v for k, v in merged_sources.items() if k not in sec_sources},
+                }
         section["section_index"] = index
     return merged
