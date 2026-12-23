@@ -1041,6 +1041,10 @@ def draft(
     from tablassert.enums import IngestCategories, SourceStatuses
     from tablassert.models import Graph
 
+    if not tables:
+        print("tablassert draft: at least one table config path is required.", file=sys.stderr)
+        raise SystemExit(1)
+
     for table in tables:
         if not table.is_file():
             print(f"tablassert draft: table config not found: {table}", file=sys.stderr)
@@ -1049,6 +1053,11 @@ def draft(
     if output.is_dir():
         print(f"tablassert draft: output path {output} is a directory.", file=sys.stderr)
         raise SystemExit(1)
+
+    for parent in (output.parent, *output.parent.parents):
+        if parent.exists() and not parent.is_dir():
+            print(f"tablassert draft: output parent {parent} exists and is not a directory.", file=sys.stderr)
+            raise SystemExit(1)
 
     resolved_output: Path = output.resolve()
     if resolved_output in {table.resolve() for table in tables}:

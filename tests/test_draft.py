@@ -111,3 +111,15 @@ def test_draft_refuses_to_overwrite_input_table_or_directory(tmp_path: Path) -> 
         APP(["draft", str(table), "-o", str(out_dir), "--force"], exit_on_error=False, result_action="return_value")
     assert exc_dir.value.code == 1
     assert out_dir.is_dir()
+
+
+def test_draft_refuses_output_under_existing_file(tmp_path: Path) -> None:
+    table = _write_minimal_table(tmp_path / "table.yaml")
+    blocker = tmp_path / "not_a_dir"
+    blocker.write_text("file\n", encoding="utf-8")
+    out = blocker / "graph.yaml"
+
+    with pytest.raises(SystemExit) as exc:
+        APP(["draft", str(table), "-o", str(out), "--force"], exit_on_error=False, result_action="return_value")
+    assert exc.value.code == 1
+    assert blocker.read_text(encoding="utf-8") == "file\n"
