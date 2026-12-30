@@ -139,7 +139,7 @@ dev = [
     "ruff>=0.15.6",
 ]
 
-lint-sql = ["sqlfluff==4.6.0"]
+lint-sql = ["sqlfluff==4.6.1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
